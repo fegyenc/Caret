@@ -8,6 +8,7 @@ using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
+using Typedown.WinUI.Utilities;
 
 namespace Typedown.WinUI.Services.XmlEditing
 {
@@ -107,13 +108,13 @@ namespace Typedown.WinUI.Services.XmlEditing
         {
             try
             {
-                if (Uri.TryCreate(name, UriKind.Absolute, out var uri))
-                {
-                    if (!uri.IsFile || uri.IsUnc) return null;
-                    return uri.LocalPath;
-                }
-                if (Path.IsPathRooted(name)) return name.StartsWith(@"\\", StringComparison.Ordinal) ? null : name;
-                return folder == null ? null : Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(name)));
+                // only this computer's drives: file:///%5Cserver%5Cshare is not "UNC" to Uri but is a network path to Windows (Utilities/LocalFilePath.cs)
+                if (Uri.TryCreate(name, UriKind.Absolute, out var uri)) return uri.IsFile ? LocalFilePath.FromFileUri(uri) : null;
+                if (Path.IsPathRooted(name)) return LocalFilePath.OnDrive(name);
+                // a relative name is read decoded (my%20schema.xsd); one that decodes to a rooted path (%5C%5Cserver%5Cshare) is not relative
+                var decoded = Uri.UnescapeDataString(name);
+                if (Path.IsPathRooted(decoded)) return LocalFilePath.OnDrive(decoded);
+                return folder == null ? null : Path.GetFullPath(Path.Combine(folder, decoded));
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
             {
@@ -331,9 +332,8 @@ namespace Typedown.WinUI.Services.XmlEditing
                 try
                 {
                     if (absoluteUri == EmptyDtd) return new MemoryStream(Array.Empty<byte>());
-                    if (absoluteUri == null || !absoluteUri.IsFile || absoluteUri.IsUnc)
-                        throw new XmlException($"Only a schema file on this computer can be read, not {absoluteUri}.");
-                    var path = absoluteUri.LocalPath;
+                    var path = LocalFilePath.FromFileUri(absoluteUri);
+                    if (path == null) throw new XmlException($"Only a schema file on this computer can be read, not {absoluteUri}.");
                     // only a schema document: an external entity that a crafted schema names (a text file, a key) is not opened
                     if (!path.EndsWith(".xsd", StringComparison.OrdinalIgnoreCase)) throw new XmlException($"Only a schema file (.xsd) can be read, not {Path.GetFileName(path)}.");
                     if (new FileInfo(path).Length > MaxSchemaBytes) throw new XmlException("The schema file is too big.");

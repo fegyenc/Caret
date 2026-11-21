@@ -944,7 +944,15 @@ namespace Typedown.WinUI
         {
             try
             {
-                var localPath = new Uri(args.Request.Uri).LocalPath;
+                // Only a picture on this computer's drives: a network path (file:///%5Cserver%5Cshare%5Cx.png in a note) would make Windows
+                // connect to that computer when the note opens and send it the user's sign-in (Utilities/LocalFilePath.cs). Without a
+                // response the request goes on to WebView2, which does not load file: pictures into this page.
+                var localPath = LocalFilePath.FromFileUri(new Uri(args.Request.Uri));
+                if (localPath == null)
+                {
+                    Log($"WebResourceRequested: refused, not on this computer: {args.Request.Uri}");
+                    return;
+                }
                 if (!File.Exists(localPath))
                 {
                     Log($"WebResourceRequested: not found, {localPath}");

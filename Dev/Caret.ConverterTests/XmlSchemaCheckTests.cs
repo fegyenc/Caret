@@ -265,5 +265,32 @@ namespace Caret.ConverterTests
             }
             finally { Directory.Delete(folder, true); }
         }
+
+        // A schemaLocation written so that it only becomes a network path once it is decoded (file:///%5Cserver%5Cshare, file:///%2Fserver,
+        // %5C%5Cserver): opening the XML must not make Windows connect to that computer, which would send it the user's sign-in. The schema
+        // here can be reached through this computer's own share (\\127.0.0.1\C$), so before the fix it was found there: Windows connected.
+        [Fact]
+        public void A_schema_named_with_an_encoded_network_path_is_not_looked_for()
+        {
+            var folder = Folder();
+            try
+            {
+                var xsd = Write(folder, "library.xsd", Library);
+                var xml = Path.Combine(folder, "books.xml");
+                var onShare = @"127.0.0.1\" + xsd[0] + "$" + xsd.Substring(2);   // 127.0.0.1\C$\Users\...\library.xsd
+                foreach (var location in new[]
+                {
+                    "file:///%5C" + onShare.Replace(@"\", "%5C"),
+                    "file:///%2F" + onShare.Replace(@"\", "/"),
+                    "%5C%5C" + onShare.Replace(@"\", "%5C"),
+                    "//" + onShare.Replace(@"\", "/"),
+                })
+                {
+                    var text = "<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"" + location + "\"/>";
+                    Assert.True(XmlSchemaCheck.Detect(text, xml).Count == 0, location);
+                }
+            }
+            finally { Directory.Delete(folder, true); }
+        }
     }
 }
