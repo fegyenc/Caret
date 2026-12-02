@@ -827,11 +827,11 @@ namespace Typedown.WinUI
                     _ = ConvertPathsAsync(convertPaths);
                 }
                 // Config.WebView2Args (ported back in #2) is applied via this documented environment-variable
-                // path. Its --disable-web-security is what lets the local pictures below reach our handler (see
-                // its comment in Config.cs); --allow-file-access-from-files never did and was removed (2.13). The
-                // view was NOT only ever showing our own page, as this comment used to say: a form in a note's
-                // HTML could send it to an outside site, which then ran with the same-origin policy off and could
-                // message Caret. Services/EditorPageGuard.cs now keeps the view on our page.
+                // path. The original's --disable-web-security and --allow-file-access-from-files were removed in
+                // 2.13: local pictures now come from Caret's own https address (MainWindow.Pictures.cs) instead of
+                // file:///, which Chromium only allowed in this https page with web security off. The view was not
+                // "only ever showing our own page", as this comment used to say: a form in a note's HTML could send
+                // it to an outside site (Services/EditorPageGuard.cs now keeps it on our page).
                 //
                 // CoreWebView2Environment.CreateAsync's overloads didn't match what either the base
                 // Microsoft.Web.WebView2.Core.dll or its WinUI3-specific .Projection.dll counterpart
@@ -850,17 +850,9 @@ namespace Typedown.WinUI
                 // with our shortcuts and the app's own menu actions. Turning this off makes WebView2
                 // behave like a plain content host instead of a mini-browser.
                 EditorView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
-                // The actual fix for local images (see the WebView2Args comment above for the dead
-                // end): Muya's renderer.js/getImageInfo.js build a plain file:/// URI for any local
-                // image path and hand it to the DOM as-is (traced in Typedown.Editor's Muya lib) — we
-                // can't change what URI scheme the editor emits without forking that JS. Rather than
-                // fight Chromium's local-resource block, we intercept every file:/// request ourselves
-                // and serve the bytes directly through WebView2's response pipeline, so the request
-                // never reaches Chromium's own file loader (and its origin restriction) at all. Scoped
-                // to CoreWebView2WebResourceContext.Image since that's the only local-file scheme this
-                // app needs to serve — anything else falls through to the (still blocked) default.
-                EditorView.CoreWebView2.AddWebResourceRequestedFilter("file:///*", CoreWebView2WebResourceContext.Image);
-                EditorView.CoreWebView2.WebResourceRequested += EditorView_WebResourceRequested;
+                // Pictures: the ones on this computer from Caret's https address, the ones from the internet as the
+                // "Pictures from the internet" setting says (MainWindow.Pictures.cs).
+                RegisterPictureRequests();
                 // The view stays on Caret's own page; a new window the user asked for goes through OpenLink.
                 EditorPageGuard.Attach(EditorView.CoreWebView2, Log, OpenLink);
                 EditorView.CoreWebView2.WebMessageReceived += (s, args) =>
@@ -937,51 +929,6 @@ namespace Typedown.WinUI
 
         // Microsoft's own link to the Evergreen WebView2 Runtime installer (a small bootstrapper that fetches the rest).
         private const string WebView2RuntimeDownload = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
-
-        private static readonly Dictionary<string, string> ImageMimeTypes = new()
-        {
-            [".png"] = "image/png",
-            [".jpg"] = "image/jpeg",
-            [".jpeg"] = "image/jpeg",
-            [".jfif"] = "image/jpeg",
-            [".gif"] = "image/gif",
-            [".svg"] = "image/svg+xml",
-            [".webp"] = "image/webp",
-        };
-
-        // Serves file:/// requests for <img> tags ourselves instead of letting Chromium's own file
-        // loader handle them — see the registration comment in MainWindow_Loaded for why. Synchronous
-        // and fast (local disk read), so no CoreWebView2Deferral is needed; per the WebView2 docs a
-        // deferral is only required when the response is produced asynchronously.
-        private void EditorView_WebResourceRequested(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)
-        {
-            try
-            {
-                // Only a picture on this computer's drives: a network path (file:///%5Cserver%5Cshare%5Cx.png in a note) would make Windows
-                // connect to that computer when the note opens and send it the user's sign-in (Utilities/LocalFilePath.cs). Without a
-                // response the request goes on to WebView2, which does not load file: pictures into this page.
-                var localPath = LocalFilePath.FromFileUri(new Uri(args.Request.Uri));
-                if (localPath == null)
-                {
-                    Log($"WebResourceRequested: refused, not on this computer: {args.Request.Uri}");
-                    return;
-                }
-                if (!File.Exists(localPath))
-                {
-                    Log($"WebResourceRequested: not found, {localPath}");
-                    return;
-                }
-                var ext = Path.GetExtension(localPath).ToLowerInvariant();
-                var contentType = ImageMimeTypes.TryGetValue(ext, out var mime) ? mime : "application/octet-stream";
-                var stream = File.OpenRead(localPath);
-                args.Response = EditorView.CoreWebView2.Environment.CreateWebResourceResponse(
-                    stream.AsRandomAccessStream(), 200, "OK", $"Content-Type: {contentType}");
-            }
-            catch (Exception ex)
-            {
-                Log($"WebResourceRequested EXCEPTION: {ex}");
-            }
-        }
 
         // Wire contract per Typedown.Editor/src/services/transport.ts: the web side does
         // `JSON.parse(event.data)` itself, so the host must post a STRING (PostWebMessageAsString),
@@ -2284,6 +2231,7 @@ namespace Typedown.WinUI
             FocusModeToggle.IsOn = settings.FocusMode;
             SpellcheckToggle.IsOn = settings.SpellcheckEnabled;
             PunctuationHintsToggle.IsOn = settings.PunctuationHints;
+            SyncInternetPicturesBox();
             ReviewMarksToggle.IsOn = ReviewPanelMarksToggle.IsOn = settings.ShowReviewMarks;
             LoadSpellcheckLanguageSettings();
             LoadSpeechSettings();

@@ -4,6 +4,7 @@ import { criticToHtml, changesCss } from "services/criticPreview";
 import { getHtmlToc, getTOC } from "services/common";
 import transport from "services/transport";
 import { targetOf } from "services/xmlJump";
+import { localPicturesInHtml } from "components/Muya/lib/utils";
 import './index.scss'
 
 interface IPreview {
@@ -53,9 +54,12 @@ const DARK_TEXT = '#e3e6ec'
 const Preview: React.FC<IPreview> = ({ markdown, options, changes, stamp, shown, days, by, onJump, jumpTip }) => {
     const [html, setHtml] = useState('')
     const [themeVersion, setThemeVersion] = useState(0)
+    // Pictures from the internet allowed (MainWindow.Pictures.cs): the frame is made again so that blocked pictures load.
+    const [pictureVersion, setPictureVersion] = useState(0)
     const frameRef = useRef<HTMLIFrameElement>(null)
 
     useEffect(() => transport.addListener('ThemeChanged', () => setThemeVersion(v => v + 1)), [])
+    useEffect(() => transport.addListener('ReloadPictures', () => setPictureVersion(v => v + 1)), [])
 
     const syncScroll = useCallback(() => {
         const frame = frameRef.current?.contentWindow
@@ -94,7 +98,8 @@ const Preview: React.FC<IPreview> = ({ markdown, options, changes, stamp, shown,
                 toc: getHtmlToc(getTOC(source ?? '').toc),
                 extraCss: themeCss,
             })
-            if (!cancelled) setHtml(page)
+            // pictures on this computer from Caret's https address, as in the editor (Muya utils localPictureUrl)
+            if (!cancelled) setHtml(localPicturesInHtml(page))
         }, 250)
         return () => {
             cancelled = true
@@ -147,6 +152,7 @@ const Preview: React.FC<IPreview> = ({ markdown, options, changes, stamp, shown,
 
     return (
         <iframe
+            key={pictureVersion}
             ref={frameRef}
             className="split-preview"
             title="Preview"

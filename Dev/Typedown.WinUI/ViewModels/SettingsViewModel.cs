@@ -95,6 +95,9 @@ namespace Typedown.WinUI.ViewModels
         // Draw the marks of a review (CriticMarkup) in colour; off, they show as the plain text they are in the file.
         // Nothing here creates marks: that is only ever Add comment and Compare with another file (MainWindow.Review.cs).
         public bool ShowReviewMarks { get => GetSettingValue(true); set => SetSettingValue(value); }
+        // Pictures from the internet in a note: "ask" (the default: a bar over the note offers to load them, for that note),
+        // "always" or "never" (MainWindow.Pictures.cs). Loading one tells its website that the note was opened.
+        public string InternetPictures { get => GetSettingValue("ask"); set => SetSettingValue(value); }
         public string SpellcheckLang { get => GetSettingValue(""); set => SetSettingValue(value); }
         public bool KeepRun { get => GetSettingValue(Config.IsPackaged); set => SetSettingValue(value); }
         public bool AnimationEnable { get => GetSettingValue(true); set => SetSettingValue(value); }

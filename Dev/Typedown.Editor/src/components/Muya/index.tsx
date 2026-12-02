@@ -197,6 +197,23 @@ const MuyaEditor: React.FC<IMuyaEditor> = (props) => {
         editor?.contentState.render(false, true)
     }, [editor, props.options?.showReviewMarks])
 
+    // Pictures from the internet were allowed for this note, or the setting changed (MainWindow.Pictures.cs): the pictures
+    // that failed (blocked) are loaded again. Muya's map remembers a failure, so it is forgotten first; a picture inside a
+    // note's HTML is the same element after drawing, so its address is set again to make it load.
+    useEffect(() => transport.addListener('ReloadPictures', () => {
+        if (!editor) return
+        const loaded: Map<string, { isSuccess: boolean }> = (editor.contentState as any).stateRender.loadImageMap
+        for (const [src, info] of Array.from(loaded.entries())) if (!info.isSuccess) loaded.delete(src)
+        editor.contentState.render(false, true)
+        document.querySelectorAll('img').forEach(img => {
+            if (img.complete && img.naturalWidth === 0 && /^https?:/i.test(img.src)) {
+                const src = img.src
+                img.src = ''
+                img.src = src
+            }
+        })
+    }), [editor])
+
     // Speech mode (View menu) switched on or off: the marks are read or not, so everything is drawn again.
     const speechModeRef = useRef<boolean>(!!props.options?.speechMode)
     useEffect(() => {

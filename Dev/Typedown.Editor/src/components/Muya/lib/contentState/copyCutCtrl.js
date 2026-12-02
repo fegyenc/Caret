@@ -1,6 +1,6 @@
 import selection from '../selection'
 import { CLASS_OR_ID } from '../config'
-import { escapeHTML } from '../utils'
+import { escapeHTML, fileUrlOfPicture } from '../utils'
 import ExportMarkdown from '../utils/exportMarkdown'
 import marked from '../parser/marked'
 import { sanitize } from '../utils'
@@ -123,6 +123,9 @@ const copyCutCtrl = ContentState => {
 
       if (originSrc) {
         image.setAttribute('src', originSrc)
+      } else if (src !== fileUrlOfPicture(src)) {
+        // a picture on this computer: what is pasted elsewhere gets its file:/// address, not Caret's own
+        image.setAttribute('src', fileUrlOfPicture(src))
       }
     }
 

@@ -3781,4 +3781,25 @@ Pliki Word, Excel, PowerPoint, PDF i CSV nie wymagają tego narzędzia: program 
   <data name="ConvertCheckNoCodes" xml:space="preserve">
     <value>lista nie ma kolumny unikalnych kodów: niczego nie porównano</value>
   </data>
+  <data name="InternetPictures_Header" xml:space="preserve">
+    <value>Obrazy z internetu</value>
+  </data>
+  <data name="InternetPictures_Description" xml:space="preserve">
+    <value>Notatka może pokazywać obrazy zapisane na stronie internetowej. Ich wczytanie pozwala tej stronie poznać, kiedy i skąd otwarto notatkę.</value>
+  </data>
+  <data name="InternetPicturesAsk" xml:space="preserve">
+    <value>Pytaj przy każdej notatce</value>
+  </data>
+  <data name="InternetPicturesAlways" xml:space="preserve">
+    <value>Zawsze wczytuj</value>
+  </data>
+  <data name="InternetPicturesNever" xml:space="preserve">
+    <value>Nigdy nie wczytuj</value>
+  </data>
+  <data name="InternetPicturesBar_Message" xml:space="preserve">
+    <value>Ta notatka pokazuje obrazy z internetu. Ich wczytanie pozwala ich stronie poznać, że notatkę otwarto.</value>
+  </data>
+  <data name="InternetPicturesBar_Load" xml:space="preserve">
+    <value>Wczytaj obrazy</value>
+  </data>
 </root>

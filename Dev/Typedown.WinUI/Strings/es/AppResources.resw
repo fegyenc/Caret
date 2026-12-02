@@ -3781,4 +3781,25 @@ Los archivos de Word, Excel, PowerPoint, PDF y CSV no lo necesitan: Caret los co
   <data name="ConvertCheckNoCodes" xml:space="preserve">
     <value>la lista no tiene una columna de códigos únicos: no se comparó nada</value>
   </data>
+  <data name="InternetPictures_Header" xml:space="preserve">
+    <value>Imágenes de internet</value>
+  </data>
+  <data name="InternetPictures_Description" xml:space="preserve">
+    <value>Una nota puede mostrar imágenes guardadas en un sitio web. Al cargarlas, ese sitio sabe cuándo y desde dónde se abrió la nota.</value>
+  </data>
+  <data name="InternetPicturesAsk" xml:space="preserve">
+    <value>Preguntar en cada nota</value>
+  </data>
+  <data name="InternetPicturesAlways" xml:space="preserve">
+    <value>Cargar siempre</value>
+  </data>
+  <data name="InternetPicturesNever" xml:space="preserve">
+    <value>No cargar nunca</value>
+  </data>
+  <data name="InternetPicturesBar_Message" xml:space="preserve">
+    <value>Esta nota muestra imágenes de internet. Al cargarlas, su sitio web sabe que se abrió la nota.</value>
+  </data>
+  <data name="InternetPicturesBar_Load" xml:space="preserve">
+    <value>Cargar imágenes</value>
+  </data>
 </root>

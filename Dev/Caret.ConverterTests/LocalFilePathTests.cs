@@ -83,5 +83,32 @@ namespace Caret.ConverterTests
             Assert.True(EditorOrigin.IsOwnFrame("about:blank"));
             Assert.False(EditorOrigin.IsOwnFrame("https://example.net/"));
         }
+
+        // Local pictures come from Caret's https address since 2.13 (MainWindow.Pictures.cs, Muya utils localPictureUrl):
+        // the page turns file:///C:/x.png into https://caret-picture.local/C:/x.png; the host reads it back, drives only.
+        [Theory]
+        [InlineData("https://caret-picture.local/C:/Users/me/notes/picture.png", @"C:\Users\me\notes\picture.png")]
+        [InlineData("https://caret-picture.local/C:/Users/me/My%20notes/picture.png?msec=1795293078462", @"C:\Users\me\My notes\picture.png")]
+        [InlineData("https://CARET-PICTURE.local/Z:/nas/picture.png", @"Z:\nas\picture.png")]
+        [InlineData("https://caret-picture.local/C:/Users/me/%C3%A1rv%C3%ADz.png", @"C:\Users\me\árvíz.png")]
+        public void A_local_picture_address_gives_its_file(string url, string expected) =>
+            Assert.Equal(expected, LocalFilePath.FromPictureUrl(new Uri(url)));
+
+        [Theory]
+        [InlineData("https://caret-picture.local/%2F%2Fserver/share/picture.png")]       // //server/share
+        [InlineData("https://caret-picture.local/%5C%5Cserver%5Cshare%5Cpicture.png")]   // \\server\share
+        [InlineData("https://caret-picture.local//server/share/picture.png")]
+        [InlineData("https://caret-picture.local/%5C%5C%3F%5CUNC%5Cserver%5Cshare%5Cx.png")]
+        [InlineData("http://caret-picture.local/C:/picture.png")]                         // not https
+        [InlineData("https://caret-picture.local:8443/C:/picture.png")]
+        [InlineData("https://caret-picture.local.example.net/C:/picture.png")]
+        [InlineData("https://example.com/C:/picture.png")]
+        public void Anything_else_is_not_a_local_picture(string url)
+        {
+            var path = LocalFilePath.FromPictureUrl(new Uri(url));
+            // never a network or device path; a single leading slash may become this drive's root, which is still local
+            Assert.True(path == null || (path.Length >= 3 && path[1] == ':' && path[2] == '\\'), path);
+            if (url.Contains("example") || url.StartsWith("http:") || url.Contains(":8443")) Assert.Null(path);
+        }
     }
 }

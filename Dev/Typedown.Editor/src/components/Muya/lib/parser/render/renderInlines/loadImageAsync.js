@@ -1,4 +1,4 @@
-import { getUniqueId, loadImage } from '../../../utils'
+import { getUniqueId, loadImage, localPictureUrl } from '../../../utils'
 import { insertAfter, operateClassName } from '../../../utils/domManipulate'
 import { CLASS_OR_ID } from '../../../config'
 
@@ -22,7 +22,8 @@ export default function loadImageAsync (imageInfo, attrs, className, imageClass)
   }
   if (reload) {
     id = getUniqueId()
-    loadImage(src, isUnknownType)
+    // a picture on this computer is shown from Caret's https address (utils localPictureUrl); the map keeps the note's src
+    loadImage(localPictureUrl(src), isUnknownType)
       .then(({ url, width, height }) => {
         const imageText = document.querySelector(`#${id}`)
         const img = document.createElement('img')

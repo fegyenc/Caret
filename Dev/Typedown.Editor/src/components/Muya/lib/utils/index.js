@@ -145,6 +145,24 @@ export const deepCopy = object => {
   return obj
 }
 
+// Caret: a picture on this computer is shown from this https address, not from file:///. The editor page is https, and
+// Chromium refuses a file:/// picture in it unless web security is turned off for the whole view. The host serves the
+// file (MainWindow.Pictures.cs), only from this computer's drives. The note itself keeps its file:/// or relative path:
+// only what the page shows changes, and what is copied out of the page gets file:/// back (fileUrlOfPicture).
+export const LOCAL_PICTURE_ORIGIN = 'https://caret-picture.local'
+
+export const localPictureUrl = src =>
+  typeof src === 'string' && /^file:\/\/\//i.test(src) ? `${LOCAL_PICTURE_ORIGIN}/${src.slice(8)}` : src
+
+export const fileUrlOfPicture = src =>
+  typeof src === 'string' && src.startsWith(`${LOCAL_PICTURE_ORIGIN}/`)
+    ? `file:///${src.slice(LOCAL_PICTURE_ORIGIN.length + 1).replace(/[?&]msec=\d+$/, '')}`
+    : src
+
+// The pictures of a whole HTML page (the split preview): src and srcset attributes only, never the text.
+export const localPicturesInHtml = html =>
+  typeof html === 'string' ? html.replace(/(\s(?:src|srcset)\s*=\s*["'])file:\/\/\//gi, `$1${LOCAL_PICTURE_ORIGIN}/`) : html
+
 export const loadImage = async (url, detectContentType = false) => {
   if (detectContentType) {
     const isImage = await checkImageContentType(url)
