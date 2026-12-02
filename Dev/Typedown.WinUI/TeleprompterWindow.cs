@@ -9,6 +9,7 @@ using Microsoft.Web.WebView2.Core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Windows.Graphics;
+using Typedown.WinUI.Services;
 
 namespace Typedown.WinUI
 {
@@ -110,6 +111,8 @@ namespace Typedown.WinUI
                 view.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
                 view.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
                 view.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                // the talk page only: no navigation away, no new window, messages only from it (Services/EditorPageGuard.cs)
+                EditorPageGuard.Attach(view.CoreWebView2, message => System.Diagnostics.Debug.WriteLine($"Teleprompter: {message}"), null);
                 view.CoreWebView2.WebMessageReceived += OnMessage;
                 view.Source = new Uri("https://typedown.editor.local/index.html#" + (clockOnly ? "clock" : "teleprompter"));
             }
@@ -123,6 +126,7 @@ namespace Typedown.WinUI
         {
             try
             {
+                if (!EditorPageGuard.FromOwnPage(args)) return;
                 var message = JObject.Parse(args.TryGetWebMessageAsString());
                 switch (message["name"]?.ToString())
                 {

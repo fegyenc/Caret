@@ -617,11 +617,14 @@ namespace Typedown.WinUI
         // on an explicit allowlist of documents/media; anything else is just shown selected in File
         // Explorer. Launcher alone is not enough: for an unpackaged desktop app it happily ran a linked
         // .bat file in testing. Other schemes (javascript:, ms-settings:, ...) are ignored.
+        // Not on the list (2.13): the old Office formats .doc, .xls and .ppt, which can carry macros (the new ones cannot;
+        // their macro forms .docm/.xlsm/.pptm never were on it). A linked network path is refused unless the note itself is
+        // on that share (Utilities/LocalFilePath.ForLink): just looking for the file would send the user's sign-in there.
         private static readonly HashSet<string> LinkOpenableExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg", ".jfif", ".tif", ".tiff",
             ".pdf", ".txt", ".csv", ".json", ".xml",
-            ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf",
+            ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf",
             ".mp3", ".wav", ".m4a", ".flac", ".ogg", ".mp4", ".mov", ".webm", ".mkv", ".avi",
         };
 
@@ -642,6 +645,11 @@ namespace Typedown.WinUI
                     path = uri.LocalPath;
                 else if (!isAbsolute && !string.IsNullOrEmpty(file.FilePath))
                     path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file.FilePath), Uri.UnescapeDataString(href.Split('#')[0])));
+                if (path != null && LocalFilePath.ForLink(path, file.FilePath) == null)
+                {
+                    Log($"OpenLink: refused, a network path: '{href}'");
+                    return;
+                }
                 if (path == null || !File.Exists(path))
                 {
                     Log($"OpenLink: ignored '{href}'");
@@ -818,16 +826,12 @@ namespace Typedown.WinUI
                     ShowConvertPage("Convert");
                     _ = ConvertPathsAsync(convertPaths);
                 }
-                // Config.WebView2Args (ported back in #2) is still applied via this documented
-                // environment-variable path — verified by inspecting the spawned msedgewebview2.exe
-                // command line, --disable-web-security and --allow-file-access-from-files really do
-                // reach the browser process. It's harmless (this WebView2 only ever shows our own
-                // bundled editor, never arbitrary web content) but it turned out NOT to be what fixes
-                // local image rendering below: Chromium's file:// subresource block for non-file
-                // origins isn't a web-security-policy check --disable-web-security lifts, it's a lower
-                // level "not allowed to load local resource" restriction that these flags don't touch.
-                // Kept for parity with the original's args list and because some of the other flags
-                // (msOverlayScrollbarWinStyle) are still meaningful.
+                // Config.WebView2Args (ported back in #2) is applied via this documented environment-variable
+                // path. Its --disable-web-security is what lets the local pictures below reach our handler (see
+                // its comment in Config.cs); --allow-file-access-from-files never did and was removed (2.13). The
+                // view was NOT only ever showing our own page, as this comment used to say: a form in a note's
+                // HTML could send it to an outside site, which then ran with the same-origin policy off and could
+                // message Caret. Services/EditorPageGuard.cs now keeps the view on our page.
                 //
                 // CoreWebView2Environment.CreateAsync's overloads didn't match what either the base
                 // Microsoft.Web.WebView2.Core.dll or its WinUI3-specific .Projection.dll counterpart
@@ -857,8 +861,17 @@ namespace Typedown.WinUI
                 // app needs to serve — anything else falls through to the (still blocked) default.
                 EditorView.CoreWebView2.AddWebResourceRequestedFilter("file:///*", CoreWebView2WebResourceContext.Image);
                 EditorView.CoreWebView2.WebResourceRequested += EditorView_WebResourceRequested;
+                // The view stays on Caret's own page; a new window the user asked for goes through OpenLink.
+                EditorPageGuard.Attach(EditorView.CoreWebView2, Log, OpenLink);
                 EditorView.CoreWebView2.WebMessageReceived += (s, args) =>
                 {
+                    // only from Caret's own page: an outside page that got into the view could otherwise replace the
+                    // note's text or open files as if it were the editor
+                    if (!EditorPageGuard.FromOwnPage(args))
+                    {
+                        Log($"WebMessage: ignored, not from the editor page: {args.Source}");
+                        return;
+                    }
                     var raw = args.TryGetWebMessageAsString();
                     if (DiagLog.Verbose) DiagLog.Traffic($"WebMessage: {ForLog(raw)}");
                     transport.EmitWebViewMessage(this, raw);

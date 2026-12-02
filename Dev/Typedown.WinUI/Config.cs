@@ -30,8 +30,11 @@ namespace Typedown.WinUI
 
         public static IReadOnlyList<string> WebView2Args { get; } = new List<string>()
         {
+            // Needed for local pictures: without it Chromium refuses a file:/// picture in this https page before the request
+            // reaches MainWindow.EditorView_WebResourceRequested (checked 2026-12-02; --allow-file-access-from-files, removed,
+            // never helped). It turns the same-origin policy off, so the view must only ever run Caret's own page:
+            // Services/EditorPageGuard.cs keeps it there. To be removed when local pictures are served from an https address.
             "--disable-web-security",
-            "--allow-file-access-from-files",
             "--flag-switches-begin",
             "--enable-features=msOverlayScrollbarWinStyle",
             "--flag-switches-end"

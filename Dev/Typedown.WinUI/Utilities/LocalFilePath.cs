@@ -14,6 +14,27 @@ namespace Typedown.WinUI.Utilities
         // The local path of a file: URI, or null when it is not a file on this computer's drives.
         public static string FromFileUri(Uri uri) => uri != null && uri.IsAbsoluteUri && uri.IsFile ? OnDrive(uri.LocalPath) : null;
 
+        // A file that a link in a note points to: on this computer's drives, or on the same network share as the note itself
+        // (notes kept on a NAS link to each other; the user opened that share already). Any other network path is refused,
+        // like a picture's, before anything looks for the file. Null when refused.
+        public static string ForLink(string path, string notePath)
+        {
+            var local = OnDrive(path);
+            if (local != null || string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(notePath)) return local;
+            try
+            {
+                var full = Path.GetFullPath(path);
+                var share = Path.GetPathRoot(Path.GetFullPath(notePath));   // \\server\share
+                if (string.IsNullOrEmpty(share) || !share.StartsWith(@"\\", StringComparison.Ordinal)
+                    || share.StartsWith(@"\\?\", StringComparison.Ordinal) || share.StartsWith(@"\\.\", StringComparison.Ordinal)) return null;
+                return string.Equals(Path.GetPathRoot(full), share, StringComparison.OrdinalIgnoreCase) ? full : null;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return null;
+            }
+        }
+
         // The full path when it is on a drive letter (C:\...), or null: a network path, a device path (\\?\, \\.\) or not a path.
         // Path.GetFullPath works on the text only, it does not touch the disk or the network.
         public static string OnDrive(string path)
