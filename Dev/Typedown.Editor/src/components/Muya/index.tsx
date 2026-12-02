@@ -208,18 +208,19 @@ const MuyaEditor: React.FC<IMuyaEditor> = (props) => {
         const loaded: Map<string, { isSuccess: boolean }> = (editor.contentState as any).stateRender.loadImageMap
         for (const [src, info] of Array.from(loaded.entries())) if (!info.isSuccess) loaded.delete(src)
         editor.contentState.render(false, true)
-        // a picture may name its address in src, in srcset (a note's HTML can use only srcset), or both: both are set again
+        // a picture may name its address in src, in srcset (a note's HTML can use only srcset), both, or only in the <source>
+        // elements of its <picture>: every one of them is set again, sources first, so that the img chooses anew
+        const reset = (element: Element, name: string) => {
+            const value = element.getAttribute(name)
+            if (value === null) return
+            element.removeAttribute(name)
+            element.setAttribute(name, value)
+        }
         const again = (img: HTMLImageElement) => {
-            const srcset = img.getAttribute('srcset')
-            const src = img.getAttribute('src')
-            if (srcset !== null) {
-                img.removeAttribute('srcset')
-                img.setAttribute('srcset', srcset)
-            }
-            if (src !== null) {
-                img.removeAttribute('src')
-                img.setAttribute('src', src)
-            }
+            if (img.parentElement?.tagName === 'PICTURE')
+                img.parentElement.querySelectorAll('source').forEach(source => reset(source, 'srcset'))
+            reset(img, 'srcset')
+            reset(img, 'src')
         }
         document.querySelectorAll('img').forEach(img => {
             const address = img.currentSrc || img.src || img.getAttribute('srcset') || ''
