@@ -193,8 +193,11 @@ const MuyaEditor: React.FC<IMuyaEditor> = (props) => {
     }, [editor, props.options])
 
     // The review marks are drawn from the tokens, so the paragraphs are drawn again (without the cached tokens) when the setting changes.
+    // The host waits for the answer before it uses the page again (Add comment asking to show the marks).
     useEffect(() => {
-        editor?.contentState.render(false, true)
+        if (!editor) return
+        editor.contentState.render(false, true)
+        transport.postMessageNoDiff('ReviewMarksDrawn', { show: props.options?.showReviewMarks !== false })
     }, [editor, props.options?.showReviewMarks])
 
     // Pictures from the internet were allowed for this note, or the setting changed (MainWindow.Pictures.cs): the pictures
