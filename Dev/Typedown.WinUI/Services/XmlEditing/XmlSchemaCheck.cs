@@ -110,11 +110,15 @@ namespace Typedown.WinUI.Services.XmlEditing
             {
                 // only this computer's drives: file:///%5Cserver%5Cshare is not "UNC" to Uri but is a network path to Windows (Utilities/LocalFilePath.cs)
                 if (Uri.TryCreate(name, UriKind.Absolute, out var uri)) return uri.IsFile ? LocalFilePath.FromFileUri(uri) : null;
-                if (Path.IsPathRooted(name)) return LocalFilePath.OnDrive(name);
+                // a rooted name counts only with its drive (C:\schemas\x.xsd): one without (/x.xsd, C:x.xsd) would be read from
+                // whatever drive or folder Caret runs in, not from the XML file's folder
+                if (Path.IsPathRooted(name)) return Path.IsPathFullyQualified(name) ? LocalFilePath.OnDrive(name) : null;
                 // a relative name is read decoded (my%20schema.xsd); one that decodes to a rooted path (%5C%5Cserver%5Cshare) is not relative
                 var decoded = Uri.UnescapeDataString(name);
-                if (Path.IsPathRooted(decoded)) return LocalFilePath.OnDrive(decoded);
-                return folder == null ? null : Path.GetFullPath(Path.Combine(folder, decoded));
+                if (Path.IsPathRooted(decoded)) return Path.IsPathFullyQualified(decoded) ? LocalFilePath.OnDrive(decoded) : null;
+                // relative to the XML file: on a drive, or on the share the file itself is on (an XML file and its schema
+                // kept together on a company share), never another computer (the same rule as links, LocalFilePath.ForLink)
+                return folder == null ? null : LocalFilePath.ForLink(Path.Combine(folder, decoded), folder);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
             {
@@ -174,7 +178,7 @@ namespace Typedown.WinUI.Services.XmlEditing
                 }
             }
             var problems = new List<string>();
-            var resolver = new LocalFilesOnly();
+            var resolver = new LocalFilesOnly(paths);
             var set = new XmlSchemaSet { XmlResolver = resolver };
             set.ValidationEventHandler += (s, e) => { if (e.Severity == XmlSeverityType.Error) problems.Add(e.Message); };
             foreach (var path in paths)
@@ -315,6 +319,17 @@ namespace Typedown.WinUI.Services.XmlEditing
 
         private sealed class LocalFilesOnly : XmlResolver
         {
+            // The schemas the check starts from (found next to the XML file, or chosen by the user). An include or import may be on
+            // a drive, or on the share one of them is on: a schema kept on a company share next to its XML file reads its
+            // neighbours there, but never a file on another computer (LocalFilePath.ForLink; from the review of #190).
+            private readonly IReadOnlyList<string> anchors;
+
+            public LocalFilesOnly(IReadOnlyList<string> schemaPaths) => anchors = schemaPaths ?? Array.Empty<string>();
+
+            private string Allowed(Uri uri) =>
+                LocalFilePath.FromFileUri(uri)
+                ?? (uri != null && uri.IsAbsoluteUri && uri.IsFile ? anchors.Select(a => LocalFilePath.ForLink(uri.LocalPath, a)).FirstOrDefault(p => p != null) : null);
+
             // what could not be opened: the schema parser turns a failure into a warning, so it is kept here to be said
             public List<string> Failures { get; } = new();
 
@@ -332,8 +347,8 @@ namespace Typedown.WinUI.Services.XmlEditing
                 try
                 {
                     if (absoluteUri == EmptyDtd) return new MemoryStream(Array.Empty<byte>());
-                    var path = LocalFilePath.FromFileUri(absoluteUri);
-                    if (path == null) throw new XmlException($"Only a schema file on this computer can be read, not {absoluteUri}.");
+                    var path = Allowed(absoluteUri);
+                    if (path == null) throw new XmlException($"Only a schema file on this computer, or on the share of the schema itself, can be read, not {absoluteUri}.");
                     // only a schema document: an external entity that a crafted schema names (a text file, a key) is not opened
                     if (!path.EndsWith(".xsd", StringComparison.OrdinalIgnoreCase)) throw new XmlException($"Only a schema file (.xsd) can be read, not {Path.GetFileName(path)}.");
                     if (new FileInfo(path).Length > MaxSchemaBytes) throw new XmlException("The schema file is too big.");

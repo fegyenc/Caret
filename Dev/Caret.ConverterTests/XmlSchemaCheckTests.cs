@@ -205,6 +205,28 @@ namespace Caret.ConverterTests
             finally { Directory.Delete(folder, true); }
         }
 
+        // A schema on a network share (next to an XML file opened from there) may include its neighbours on that share, never
+        // a file on another computer (from the review of #190). The share here is this computer's own (\\127.0.0.1\C$); where
+        // it cannot be reached (no admin share), the test has nothing to check.
+        [Fact]
+        public void A_schema_on_a_share_includes_its_neighbours_on_that_share_only()
+        {
+            var folder = Folder();
+            try
+            {
+                var share = @"\\127.0.0.1\" + folder[0] + "$" + folder.Substring(2);
+                if (!Directory.Exists(share)) return;
+                Write(folder, "types.xsd", "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"Code\"><xs:restriction base=\"xs:string\"><xs:pattern value=\"[A-Z]{3}\"/></xs:restriction></xs:simpleType></xs:schema>");
+                Write(folder, "main.xsd", "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:include schemaLocation=\"types.xsd\"/><xs:element name=\"item\" type=\"Code\"/></xs:schema>");
+                Assert.Equal(XmlSchemaState.Valid, XmlSchemaCheck.Run("<item>ABC</item>", new[] { Path.Combine(share, "main.xsd") }).State);
+                // an include that names another computer is still refused
+                var other = @"\\localhost\" + folder[0] + "$" + folder.Substring(2).Replace('\\', '/') + "/types.xsd";
+                Write(folder, "elsewhere.xsd", "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:include schemaLocation=\"file:" + other.Replace('\\', '/') + "\"/><xs:element name=\"item\" type=\"Code\"/></xs:schema>");
+                Assert.Equal(XmlSchemaState.Unusable, XmlSchemaCheck.Run("<item>ABC</item>", new[] { Path.Combine(share, "elsewhere.xsd") }).State);
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
         [Fact]
         public void An_edit_of_an_included_schema_is_seen_by_the_next_check_and_the_cache_does_not_keep_the_old_one()
         {
@@ -289,6 +311,29 @@ namespace Caret.ConverterTests
                     var text = "<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"" + location + "\"/>";
                     Assert.True(XmlSchemaCheck.Detect(text, xml).Count == 0, location);
                 }
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        // A name rooted without a drive (/Users/.../library.xsd) would be read from whatever drive Caret happens to run on,
+        // not from the XML file's folder: it is not looked for (from the review of #190). Here it names the real schema on
+        // the temp folder's drive, so before the fix it was found when the tests run on that drive (they do here).
+        [Fact]
+        public void A_schema_named_from_a_root_without_a_drive_is_not_looked_for()
+        {
+            var folder = Folder();
+            try
+            {
+                var xsd = Write(folder, "library.xsd", Library);
+                var xml = Path.Combine(folder, "books.xml");
+                foreach (var location in new[] { xsd.Substring(2).Replace('\\', '/'), xsd.Substring(2), Uri.EscapeDataString(xsd.Substring(2)) })
+                {
+                    var text = "<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"" + location + "\"/>";
+                    Assert.True(XmlSchemaCheck.Detect(text, xml).Count == 0, location);
+                }
+                // a full path with its drive is still read, and so is a name relative to the XML file's folder
+                Assert.Single(XmlSchemaCheck.Detect("<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"" + xsd + "\"/>", xml));
+                Assert.Single(XmlSchemaCheck.Detect("<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"library.xsd\"/>", xml));
             }
             finally { Directory.Delete(folder, true); }
         }
