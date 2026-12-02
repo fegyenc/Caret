@@ -208,13 +208,22 @@ const MuyaEditor: React.FC<IMuyaEditor> = (props) => {
         const loaded: Map<string, { isSuccess: boolean }> = (editor.contentState as any).stateRender.loadImageMap
         for (const [src, info] of Array.from(loaded.entries())) if (!info.isSuccess) loaded.delete(src)
         editor.contentState.render(false, true)
+        // a picture may name its address in src, in srcset (a note's HTML can use only srcset), or both: both are set again
         const again = (img: HTMLImageElement) => {
-            const src = img.src
-            img.src = ''
-            img.src = src
+            const srcset = img.getAttribute('srcset')
+            const src = img.getAttribute('src')
+            if (srcset !== null) {
+                img.removeAttribute('srcset')
+                img.setAttribute('srcset', srcset)
+            }
+            if (src !== null) {
+                img.removeAttribute('src')
+                img.setAttribute('src', src)
+            }
         }
         document.querySelectorAll('img').forEach(img => {
-            if (!/^https?:/i.test(img.src)) return
+            const address = img.currentSrc || img.src || img.getAttribute('srcset') || ''
+            if (!/^\s*https?:/i.test(address)) return
             if (img.complete) {
                 if (img.naturalWidth === 0) again(img)
             } else {
