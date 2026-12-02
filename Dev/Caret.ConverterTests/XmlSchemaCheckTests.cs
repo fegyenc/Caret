@@ -292,5 +292,28 @@ namespace Caret.ConverterTests
             }
             finally { Directory.Delete(folder, true); }
         }
+
+        // A name rooted without a drive (/Users/.../library.xsd) would be read from whatever drive Caret happens to run on,
+        // not from the XML file's folder: it is not looked for (from the review of #190). Here it names the real schema on
+        // the temp folder's drive, so before the fix it was found when the tests run on that drive (they do here).
+        [Fact]
+        public void A_schema_named_from_a_root_without_a_drive_is_not_looked_for()
+        {
+            var folder = Folder();
+            try
+            {
+                var xsd = Write(folder, "library.xsd", Library);
+                var xml = Path.Combine(folder, "books.xml");
+                foreach (var location in new[] { xsd.Substring(2).Replace('\\', '/'), xsd.Substring(2), Uri.EscapeDataString(xsd.Substring(2)) })
+                {
+                    var text = "<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"" + location + "\"/>";
+                    Assert.True(XmlSchemaCheck.Detect(text, xml).Count == 0, location);
+                }
+                // a full path with its drive is still read, and so is a name relative to the XML file's folder
+                Assert.Single(XmlSchemaCheck.Detect("<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"" + xsd + "\"/>", xml));
+                Assert.Single(XmlSchemaCheck.Detect("<library xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"library.xsd\"/>", xml));
+            }
+            finally { Directory.Delete(folder, true); }
+        }
     }
 }

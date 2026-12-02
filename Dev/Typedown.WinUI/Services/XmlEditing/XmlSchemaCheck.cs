@@ -110,10 +110,12 @@ namespace Typedown.WinUI.Services.XmlEditing
             {
                 // only this computer's drives: file:///%5Cserver%5Cshare is not "UNC" to Uri but is a network path to Windows (Utilities/LocalFilePath.cs)
                 if (Uri.TryCreate(name, UriKind.Absolute, out var uri)) return uri.IsFile ? LocalFilePath.FromFileUri(uri) : null;
-                if (Path.IsPathRooted(name)) return LocalFilePath.OnDrive(name);
+                // a rooted name counts only with its drive (C:\schemas\x.xsd): one without (/x.xsd, C:x.xsd) would be read from
+                // whatever drive or folder Caret runs in, not from the XML file's folder
+                if (Path.IsPathRooted(name)) return Path.IsPathFullyQualified(name) ? LocalFilePath.OnDrive(name) : null;
                 // a relative name is read decoded (my%20schema.xsd); one that decodes to a rooted path (%5C%5Cserver%5Cshare) is not relative
                 var decoded = Uri.UnescapeDataString(name);
-                if (Path.IsPathRooted(decoded)) return LocalFilePath.OnDrive(decoded);
+                if (Path.IsPathRooted(decoded)) return Path.IsPathFullyQualified(decoded) ? LocalFilePath.OnDrive(decoded) : null;
                 return folder == null ? null : Path.GetFullPath(Path.Combine(folder, decoded));
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
