@@ -205,11 +205,19 @@ const MuyaEditor: React.FC<IMuyaEditor> = (props) => {
         const loaded: Map<string, { isSuccess: boolean }> = (editor.contentState as any).stateRender.loadImageMap
         for (const [src, info] of Array.from(loaded.entries())) if (!info.isSuccess) loaded.delete(src)
         editor.contentState.render(false, true)
+        const again = (img: HTMLImageElement) => {
+            const src = img.src
+            img.src = ''
+            img.src = src
+        }
         document.querySelectorAll('img').forEach(img => {
-            if (img.complete && img.naturalWidth === 0 && /^https?:/i.test(img.src)) {
-                const src = img.src
-                img.src = ''
-                img.src = src
+            if (!/^https?:/i.test(img.src)) return
+            if (img.complete) {
+                if (img.naturalWidth === 0) again(img)
+            } else {
+                // still on its way: the block's answer may only be reported after this, so it is tried once more if it fails
+                // (a picture that loads is left alone; resetting every pending one would restart requests that are fine)
+                img.addEventListener('error', () => again(img), { once: true })
             }
         })
     }), [editor])

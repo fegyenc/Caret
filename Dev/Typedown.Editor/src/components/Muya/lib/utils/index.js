@@ -159,15 +159,25 @@ export const fileUrlOfPicture = src =>
     ? `file:///${src.slice(LOCAL_PICTURE_ORIGIN.length + 1).replace(/[?&]msec=\d+$/, '')}`
     : src
 
-// The pictures of a whole HTML page (the split preview): src and srcset attributes only, never the text.
+// The pictures of a whole HTML page (the split preview, a note's HTML): src and srcset attributes only, never the text.
+// A srcset lists several candidates ("file:///C:/a.png 1x, file:///C:/b.png 2x"): each local one is given the https address,
+// with its descriptor; a web address stays as it is.
 export const localPicturesInHtml = html =>
-  typeof html === 'string' ? html.replace(/(\s(?:src|srcset)\s*=\s*["'])file:\/\/\//gi, `$1${LOCAL_PICTURE_ORIGIN}/`) : html
+  typeof html === 'string'
+    ? html.replace(/(\s(src|srcset)\s*=\s*)(["'])(.*?)\3/gi, (whole, start, name, quote, value) => {
+      const mapped = name.toLowerCase() === 'srcset'
+        ? value.split(',').map(candidate => candidate.replace(/^(\s*)(file:\/\/\/\S*)/i, (m, space, url) => space + localPictureUrl(url))).join(',')
+        : localPictureUrl(value)
+      return `${start}${quote}${mapped}${quote}`
+    })
+    : html
 
-export const loadImage = async (url, detectContentType = false) => {
-  if (detectContentType) {
-    const isImage = await checkImageContentType(url)
-    if (!isImage) throw new Error('not an image')
-  }
+// Caret: a picture whose address has no picture extension is no longer checked first with a request of its own
+// (checkImageContentType, an XMLHttpRequest): that request went to the website even while pictures from the internet are
+// blocked (MainWindow.Pictures.cs blocks picture, video, style and font requests), and with the page's web security on it
+// fails for any site that does not allow other origins. The picture itself is loaded, which the host decides on, and a
+// response that is not a picture fails as a picture. detectContentType is kept for the callers.
+export const loadImage = async (url, detectContentType = false) => { // eslint-disable-line no-unused-vars
   return new Promise((resolve, reject) => {
     const image = new Image()
     image.onload = () => {

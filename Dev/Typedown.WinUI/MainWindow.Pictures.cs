@@ -61,10 +61,26 @@ namespace Typedown.WinUI
             }
             core.WebResourceRequested += EditorView_WebResourceRequested;
             // another note in the view: the bar was about the one before
-            eventCenter.GetObservable<EditorEventArgs>("FileLoaded").Subscribe(_ =>
+            eventCenter.GetObservable<EditorEventArgs>("FileLoaded").Subscribe(_ => InternetPicturesNoteChanged());
+        }
+
+        // Another note is shown (a file loaded, another tab): a bar about the one before is closed.
+        private void InternetPicturesNoteChanged()
+        {
+            if (internetPicturesBlockedFor != CurrentPictureNote()) InternetPicturesInfoBar.IsOpen = false;
+        }
+
+        // Another document in this tab (New, Open, a review that replaces it): what was decided for the old one does not carry
+        // over, which matters for an untitled note, whose key is the tab and an empty path.
+        private void ForgetInternetPictures(object tab)
+        {
+            internetPicturesAllowed.RemoveWhere(k => ReferenceEquals(k.Tab, tab));
+            internetPicturesDismissed.RemoveWhere(k => ReferenceEquals(k.Tab, tab));
+            if (internetPicturesBlockedFor is { } blocked && ReferenceEquals(blocked.Tab, tab))
             {
-                if (internetPicturesBlockedFor != CurrentPictureNote()) InternetPicturesInfoBar.IsOpen = false;
-            });
+                internetPicturesBlockedFor = null;
+                InternetPicturesInfoBar.IsOpen = false;
+            }
         }
 
         // Synchronous and fast (a local file is opened, nothing waits), so no deferral is needed.

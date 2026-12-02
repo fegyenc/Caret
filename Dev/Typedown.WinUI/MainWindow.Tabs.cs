@@ -122,6 +122,7 @@ namespace Typedown.WinUI
             {
                 xmlSignedAgreed.Remove(doc.File);   // what was agreed for a signed XML file was for the old document
                 xmlSchemaChoices.Remove(doc.File);  // and so was its schema
+                ForgetInternetPictures(doc);        // and so was Load pictures, or a closed bar (an untitled note has no path to tell them apart)
                 if (xmlOutlineOwner == doc.File) ClearXmlOutline();   // and the rows of its outline (the new text brings its own)
                 xmlVersion++;   // a check still running for the old text is out of date: its result is thrown away
                 doc.Revision++;
@@ -603,6 +604,7 @@ namespace Typedown.WinUI
             }
             if (previous != null && previous != doc) previous.File.IsActive = false;
             activeDoc = doc;
+            InternetPicturesNoteChanged();   // a tab already loaded comes back without FileLoaded: the bar was about the one left
             // the text the editor last reported belongs to the tab that was left; the new tab's text comes with its own change
             if (previous != doc) lastEditorText = null;
             doc.File.IsActive = true;
