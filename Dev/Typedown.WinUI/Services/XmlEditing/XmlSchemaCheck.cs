@@ -116,7 +116,9 @@ namespace Typedown.WinUI.Services.XmlEditing
                 // a relative name is read decoded (my%20schema.xsd); one that decodes to a rooted path (%5C%5Cserver%5Cshare) is not relative
                 var decoded = Uri.UnescapeDataString(name);
                 if (Path.IsPathRooted(decoded)) return Path.IsPathFullyQualified(decoded) ? LocalFilePath.OnDrive(decoded) : null;
-                return folder == null ? null : Path.GetFullPath(Path.Combine(folder, decoded));
+                // relative to the XML file: on a drive, or on the share the file itself is on (an XML file and its schema
+                // kept together on a company share), never another computer (the same rule as links, LocalFilePath.ForLink)
+                return folder == null ? null : LocalFilePath.ForLink(Path.Combine(folder, decoded), folder);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
             {

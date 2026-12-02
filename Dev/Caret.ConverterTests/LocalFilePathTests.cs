@@ -52,6 +52,8 @@ namespace Caret.ConverterTests
         [InlineData(@"\\nas\team\docs\report.pdf", @"\\nas\team\notes\a.md", @"\\nas\team\docs\report.pdf")]             // same share as the note
         [InlineData(@"\\NAS\Team\docs\report.pdf", @"\\nas\team\notes\a.md", @"\\NAS\Team\docs\report.pdf")]             // case does not matter
         [InlineData(@"\\nas\other\report.pdf", @"\\nas\team\notes\a.md", null)]                                          // another share
+        [InlineData(@"\\nas\team\notes\..\..\..\other\x.xsd", @"\\nas\team\notes", @"\\nas\team\other\x.xsd")]        // .. cannot leave the share
+        [InlineData(@"\\nas\team\notes\library.xsd", @"\\nas\team\notes", @"\\nas\team\notes\library.xsd")]           // a folder as the anchor (XmlSchemaCheck)
         [InlineData(@"\\attacker\share\report.pdf", @"\\nas\team\notes\a.md", null)]
         [InlineData(@"\\attacker\share\report.pdf", @"C:\Users\me\notes\a.md", null)]
         [InlineData("//127.0.0.1/C$/x.jpg", @"C:\Users\me\notes\a.md", null)]                                            // Uri.LocalPath of file:///%5C127.0.0.1...
