@@ -159,18 +159,41 @@ export const fileUrlOfPicture = src =>
     ? `file:///${src.slice(LOCAL_PICTURE_ORIGIN.length + 1).replace(/[?&]msec=\d+$/, '')}`
     : src
 
-// The pictures of a whole HTML page (the split preview, a note's HTML): src and srcset attributes only, never the text.
-// A srcset lists several candidates ("file:///C:/a.png 1x, file:///C:/b.png 2x"): each local one is given the https address,
-// with its descriptor; a web address stays as it is.
-export const localPicturesInHtml = html =>
-  typeof html === 'string'
-    ? html.replace(/(\s(src|srcset)\s*=\s*)(["'])(.*?)\3/gi, (whole, start, name, quote, value) => {
-      const mapped = name.toLowerCase() === 'srcset'
-        ? value.split(',').map(candidate => candidate.replace(/^(\s*)(file:\/\/\/\S*)/i, (m, space, url) => space + localPictureUrl(url))).join(',')
-        : localPictureUrl(value)
-      return `${start}${quote}${mapped}${quote}`
-    })
-    : html
+// The pictures of HTML (a whole page for the split preview, or the HTML of a note): the src and srcset attributes of the
+// parsed elements, never the text (a paragraph that shows src="file:///..." as words stays as it is). A srcset lists several
+// candidates ("file:///C:/a.png 1x, file:///C:/b.png 2x"): each local one is given the https address, with its descriptor;
+// a web address stays as it is. A fragment is parsed in an inert template (nothing loads, a <style> stays where it is); a
+// whole page with DOMParser. HTML without file:/// is returned untouched.
+const localSrcset = value => value.split(',').map(candidate => candidate.replace(/^(\s*)(file:\/\/\/\S*)/i, (m, space, url) => space + localPictureUrl(url))).join(',')
+
+export const localPicturesInHtml = html => {
+  if (typeof html !== 'string' || !/file:\/\/\//i.test(html)) return html
+  const page = /^\s*(<!doctype|<html)/i.test(html)
+  let root
+  const template = document.createElement('template')
+  if (page) {
+    root = new DOMParser().parseFromString(html, 'text/html')
+  } else {
+    template.innerHTML = html
+    root = template.content
+  }
+  let changed = false
+  root.querySelectorAll('[src], [srcset]').forEach(element => {
+    for (const [name, map] of [['src', localPictureUrl], ['srcset', localSrcset]]) {
+      const value = element.getAttribute(name)
+      if (value === null) continue
+      const mapped = map(value)
+      if (mapped !== value) {
+        element.setAttribute(name, mapped)
+        changed = true
+      }
+    }
+  })
+  if (!changed) return html
+  if (page) return `<!DOCTYPE html>\n${root.documentElement.outerHTML}`
+  // the template's own serialisation: its content is never put in the page, so nothing in it starts loading
+  return template.innerHTML
+}
 
 // Caret: a picture whose address has no picture extension is no longer checked first with a request of its own
 // (checkImageContentType, an XMLHttpRequest): that request went to the website even while pictures from the internet are
