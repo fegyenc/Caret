@@ -179,6 +179,10 @@ namespace Typedown.WinUI.Services.Conversion
             // (only on the paper's own first page: a range of later pages has no front matter)
             var frontMatterEnd = lines.Count == 0 || lines[0].Page != 1 ? 0 : lines.FindIndex(l => l.Page != 1 || FrontMatterEnd.IsMatch(l.Text));
             if (frontMatterEnd < 0) frontMatterEnd = lines.Count;
+            // (the title: the largest type of the front matter, when it is larger than the text; never an author's line, even when it is
+            // set only a little larger than the names)
+            var titleSize = lines.Take(frontMatterEnd).Where(l => l.TableMarkdown == null).Select(l => l.Size).DefaultIfEmpty(0).Max();
+            bool IsTitle(Line l) => titleSize > bodySize * 1.1 && l.Size >= titleSize - 0.25;
 
             var lineStep = Median(lines.Zip(lines.Skip(1), (a, b) => (a, b))
                 .Where(p => p.a.TableMarkdown == null && p.b.TableMarkdown == null && p.a.Page == p.b.Page && Math.Abs(p.a.Size - bodySize) < 0.6 && Math.Abs(p.b.Size - bodySize) < 0.6 && p.a.Bottom > p.b.Bottom)
@@ -276,11 +280,11 @@ namespace Typedown.WinUI.Services.Conversion
 
                 // The authors of a paper, set in columns on its first page before the abstract (AuthorCards); their names may be a little
                 // larger than the text, the title much larger.
-                if (i < frontMatterEnd && line.Size < bodySize * 1.4 && line.Words.Count < 12)
+                if (i < frontMatterEnd && line.Size < bodySize * 1.4 && line.Words.Count < 12 && !IsTitle(line))
                 {
                     var end = i;
                     bool Joins(Line a, Line b) => b.TableMarkdown == null && b.Page == a.Page && b.Bottom < a.Bottom && a.Bottom - b.Top < lineStep * 2.5
-                        && b.Size < bodySize * 1.4 && b.Words.Count < 12;
+                        && b.Size < bodySize * 1.4 && b.Words.Count < 12 && !IsTitle(b);
                     while (end + 1 < frontMatterEnd && Joins(lines[end], lines[end + 1])) end++;
                     var run = lines.GetRange(i, end - i + 1);
                     var cards = run.Count >= 2 && run.Any(l => l.Text.Contains('@')) ? AuthorCards(run) : null;
@@ -288,7 +292,7 @@ namespace Typedown.WinUI.Services.Conversion
                     {
                         Flush();
                         openLink = null;
-                        foreach (var card in cards) blocks.Add("- " + Plain(card));
+                        foreach (var card in cards) blocks.Add("- " + card); // (already Markdown, with its links)
                         i = end;
                         previous = null;
                         continue;
@@ -2097,16 +2101,16 @@ namespace Typedown.WinUI.Services.Conversion
         // by side, as ACM and IEEE papers do): read line by line it mixes the authors ("### Name Name Name", then their e-mails, then
         // their affiliations, or small tables). The cells of the lines are grouped into columns by their centres; in each column an
         // author starts at a bold cell (the name), or, when nothing is bold, at the cell right above an e-mail; each author becomes one
-        // item: "Name, e-mail, affiliation". Null when the lines are not such a block (no e-mail stacked under a name).
+        // item: "Name, e-mail, affiliation", in Markdown. Null when the lines are not such a block (no e-mail stacked under a name).
         internal static List<string> AuthorCards(List<Line> run)
         {
-            var cells = new List<(double Left, double Right, double Top, bool Bold, string Text)>();
+            var cells = new List<(double Left, double Right, double Top, bool Bold, string Text, string Markdown)>();
             foreach (var line in run)
             {
                 var gapLimit = Math.Max(10, line.Size * 1.8);
                 var current = new List<WordBox> { line.Words[0] };
                 void Add() => cells.Add((current.Min(w => w.Left), current.Max(w => w.Right), line.Top,
-                    current.Sum(w => w.Bold ? w.Text.Length : 0) * 2 > current.Sum(w => w.Text.Length), string.Join(" ", current.Select(w => w.Text))));
+                    current.Sum(w => w.Bold ? w.Text.Length : 0) * 2 > current.Sum(w => w.Text.Length), string.Join(" ", current.Select(w => w.Text)), CardMarkdown(current)));
                 for (var i = 1; i < line.Words.Count; i++)
                 {
                     if (line.Words[i].Left - line.Words[i - 1].Right > gapLimit) { Add(); current = new List<WordBox>(); }
@@ -2116,7 +2120,7 @@ namespace Typedown.WinUI.Services.Conversion
             }
             if (!cells.Any(c => c.Text.Contains('@'))) return null;
             // columns: cells whose centres are within 30 points of each other
-            var columns = new List<List<(double Left, double Right, double Top, bool Bold, string Text)>>();
+            var columns = new List<List<(double Left, double Right, double Top, bool Bold, string Text, string Markdown)>>();
             foreach (var cell in cells.OrderBy(c => (c.Left + c.Right) / 2))
             {
                 var centre = (cell.Left + cell.Right) / 2;
@@ -2124,29 +2128,45 @@ namespace Typedown.WinUI.Services.Conversion
                 if (column == null) columns.Add(column = new());
                 column.Add(cell);
             }
-            var cards = new List<(double Top, double Left, List<string> Parts)>();
+            var cards = new List<(double Top, double Left, List<(string Text, string Markdown)> Parts)>();
             foreach (var column in columns)
             {
                 var stack = column.OrderByDescending(c => c.Top).ToList();
                 var anyBold = stack.Any(c => c.Bold);
                 // (one e-mail in the column: one author, whatever the order of name, affiliation and e-mail)
                 var oneAuthor = stack.Count(c => c.Text.Contains('@')) <= 1;
-                List<string> card = null;
+                List<(string Text, string Markdown)> card = null;
                 for (var k = 0; k < stack.Count; k++)
                 {
                     var starts = anyBold ? stack[k].Bold && (k == 0 || !stack[k - 1].Bold)
                         : oneAuthor ? k == 0 : k + 1 < stack.Count && stack[k + 1].Text.Contains('@') && !stack[k].Text.Contains('@');
                     if (card == null || starts)
                     {
-                        card = new List<string>();
+                        card = new List<(string Text, string Markdown)>();
                         cards.Add((stack[k].Top, stack[k].Left, card));
                     }
-                    card.Add(stack[k].Text);
+                    card.Add((stack[k].Text, stack[k].Markdown));
                 }
             }
             // every author has a name and at least an e-mail or an affiliation, and the e-mails are under names, not beside them
-            if (cards.Count == 0 || cards.Any(c => c.Parts.Count < 2) || !cards.Any(c => c.Parts.Skip(1).Any(p => p.Contains('@')))) return null;
-            return cards.OrderByDescending(c => Math.Round(c.Top)).ThenBy(c => c.Left).Select(c => string.Join(", ", c.Parts)).ToList();
+            if (cards.Count == 0 || cards.Any(c => c.Parts.Count < 2) || !cards.Any(c => c.Parts.Skip(1).Any(p => p.Text.Contains('@')))) return null;
+            return cards.OrderByDescending(c => Math.Round(c.Top)).ThenBy(c => c.Left).Select(c => string.Join(", ", c.Parts.Select(p => p.Markdown))).ToList();
+        }
+
+        // A part of an author's card as Markdown: its words escaped, the ones that carry a link (an affiliation's web page) as the link.
+        private static string CardMarkdown(List<WordBox> words)
+        {
+            var parts = new List<string>();
+            string link = null;
+            for (var i = 0; i < words.Count;)
+            {
+                var uri = words[i].Uri;
+                if (uri == null) { parts.Add(Plain(words[i++].Text)); continue; }
+                var run = new List<WordBox>();
+                while (i < words.Count && words[i].Uri == uri) run.Add(words[i++]);
+                parts.Add(LinkMarkup(run, uri, ref link));
+            }
+            return string.Join(" ", parts);
         }
 
         private static List<(double Left, string Text)> Cells(Line line)

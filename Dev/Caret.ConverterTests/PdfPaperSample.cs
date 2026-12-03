@@ -64,6 +64,23 @@ namespace Caret.ConverterTests
             return Write(pages);
         }
 
+        // A one-page note whose title is set only a little larger than its text and not in bold, centred over its one author.
+        public static byte[] BuildSmallTitle()
+        {
+            var p = new Page();
+            p.Text(1, 13, 150, 760, "Quiet Things");
+            p.Text(1, Body, 170, 744, "Ann Doe");
+            p.Text(1, Body, 152, 732, "ann@example.org");
+            p.Text(2, 12, Left, 700, "Abstract");
+            var y = 684.0;
+            for (var i = 0; i < 6; i++)
+            {
+                p.Text(1, Body, Left, y, $"This short note counts quiet things in line {i + 1} of its abstract.");
+                y -= Step;
+            }
+            return Write(new List<Page> { p });
+        }
+
         // Two columns of running text; the left one ends in the middle of a sentence above a footnote.
         private static Page FirstPage()
         {

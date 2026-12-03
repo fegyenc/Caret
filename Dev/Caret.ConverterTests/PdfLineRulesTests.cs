@@ -270,5 +270,22 @@ namespace Caret.ConverterTests
             };
             Assert.Equal(new[] { "Ann Doe, Quiet Institute, ann@example.org", "Bob Roe, Made-up University, bob@example.org" }, PdfConverter.AuthorCards(run));
         }
+
+        [Fact]
+        public void An_author_s_affiliation_keeps_its_link()
+        {
+            WordBox Linked(WordBox w)
+            {
+                w.Uri = "https://quiet.example.org/";
+                return w;
+            }
+            var run = new List<Line>
+            {
+                Row(Word("Ann", 80, 96, 10, 700), Word("Doe", 98, 116, 10, 700)),
+                Row(Linked(Word("Quiet", 74, 98, 9, 688)), Linked(Word("Institute", 100, 124, 9, 688))),
+                Row(Word("ann@example.org", 70, 128, 9, 676)),
+            };
+            Assert.Equal(new[] { "Ann Doe, [Quiet Institute](https://quiet.example.org/), ann@example.org" }, PdfConverter.AuthorCards(run));
+        }
     }
 }

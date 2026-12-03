@@ -69,6 +69,18 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_title_set_a_little_larger_than_the_text_is_not_part_of_its_author()
+        {
+            var path = Path.Combine(work, "note.pdf");
+            File.WriteAllBytes(path, PdfPaperSample.BuildSmallTitle());
+            var note = DocumentConverter.Convert(path, new ConversionOptions { ImageDirectory = Path.Combine(work, "images-note"), ImageLinkPrefix = "images" })
+                .Markdown.Replace("\r\n", "\n");
+            Assert.Contains("- Ann Doe, ann@example.org", note);
+            Assert.DoesNotContain("- Quiet Things", note);
+            Assert.Contains("Quiet Things", note);
+        }
+
+        [Fact]
         public void A_later_page_read_on_its_own_has_no_authors()
         {
             // page 3 has a line with an e-mail under it; read alone, it is still not the paper's first page
