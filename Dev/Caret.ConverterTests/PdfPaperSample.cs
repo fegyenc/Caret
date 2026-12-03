@@ -15,10 +15,30 @@ namespace Caret.ConverterTests
         {
             public readonly StringBuilder Content = new();
 
-            // font: 1 Helvetica, 2 Helvetica-Bold, 3 Times-Italic (the letters of a formula)
+            // font: 1 Helvetica, 2 Helvetica-Bold, 3 Times-Italic (the letters of a formula), 4 Symbol (Sign)
             public Page Text(int font, double size, double x, double y, string text)
             {
                 Content.Append(string.Create(CultureInfo.InvariantCulture, $"BT /F{font} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n"));
+                return this;
+            }
+
+            // A grey rectangle (a bar of a chart, a shaded row).
+            // A character of the Symbol font by its code (229 is the sum sign).
+            public Page Sign(double size, double x, double y, int code)
+            {
+                Content.Append(string.Create(CultureInfo.InvariantCulture, $"BT /F4 {size} Tf {x} {y} Td (\\{System.Convert.ToString(code, 8)}) Tj ET\n"));
+                return this;
+            }
+
+            public Page Box(double x, double y, double width, double height)
+            {
+                Content.Append(string.Create(CultureInfo.InvariantCulture, $"0.7 g {x} {y} {width} {height} re f 0 g\n"));
+                return this;
+            }
+
+            public Page Line(double x1, double y1, double x2, double y2)
+            {
+                Content.Append(string.Create(CultureInfo.InvariantCulture, $"0.5 w {x1} {y1} m {x2} {y2} l S\n"));
                 return this;
             }
         }
@@ -35,7 +55,7 @@ namespace Caret.ConverterTests
             var pages = new List<Page>();
             for (var number = 1; number <= 7; number++)
             {
-                var page = number switch { 1 => FirstPage(), 2 => FormulaPage(), 7 => ReferencesPage(), _ => FillerPage(number) };
+                var page = number switch { 1 => FirstPage(), 2 => FormulaPage(), 4 => ChartPage(), 5 => ShadedRowsPage(), 6 => GroupedTablePage(), 7 => ReferencesPage(), _ => FillerPage(number) };
                 // the running header takes turns; the first page has none
                 if (number > 1) page.Text(1, 8, 56, 800, number % 2 == 0 ? Authors : Title);
                 page.Text(1, 8, 290, 30, number.ToString(CultureInfo.InvariantCulture));
@@ -44,11 +64,80 @@ namespace Caret.ConverterTests
             return Write(pages);
         }
 
+        // A one-page note whose title and author names are set in the same size, a little larger than the text: a gap between them.
+        public static byte[] BuildSameSizeNames()
+        {
+            var p = new Page();
+            p.Text(1, 12, 150, 770, "Quiet Things");
+            p.Text(1, 12, 100, 740, "Ann Doe").Text(1, 12, 260, 740, "Bob Roe");
+            p.Text(1, Body, 84, 726, "ann@example.org").Text(1, Body, 244, 726, "bob@example.org");
+            Abstract(p, 694);
+            return Write(new List<Page> { p });
+        }
+
+        // A one-page note whose one author's name is set in the title's size, right under it, over the author's e-mail.
+        public static byte[] BuildNameUnderTitle()
+        {
+            var p = new Page();
+            p.Text(1, 12, 150, 770, "Quiet Things");
+            p.Text(1, 12, 163, 755, "Ann Doe");
+            p.Text(1, Body, 146, 742, "ann@example.org");
+            Abstract(p, 710);
+            return Write(new List<Page> { p });
+        }
+
+        private static void Abstract(Page p, double top)
+        {
+            p.Text(2, 12, Left, top, "Abstract");
+            // (lines of different words: the same words on every line would line their spaces up into a gutter down the page)
+            var y = top - 16;
+            foreach (var line in new[]
+            {
+                "We count quiet things where nobody else looks for them,",
+                "in rooms, in gardens and in the hour before the morning,",
+                "and find that they are many more than anyone expected.",
+                "The counts change little from one season to the next one,",
+                "though a long winter seems to make them a little fewer.",
+                "Patience, more than any tool, is what the counting needs.",
+            })
+            {
+                p.Text(1, Body, Left, y, line);
+                y -= Step;
+            }
+        }
+
+        // A one-page note whose title is set only a little larger than its text and not in bold, centred over its one author.
+        public static byte[] BuildSmallTitle()
+        {
+            var p = new Page();
+            p.Text(1, 13, 150, 760, "Quiet Things");
+            p.Text(1, Body, 170, 744, "Ann Doe");
+            p.Text(1, Body, 152, 732, "ann@example.org");
+            p.Text(2, 12, Left, 700, "Abstract");
+            var y = 684.0;
+            for (var i = 0; i < 6; i++)
+            {
+                p.Text(1, Body, Left, y, $"This short note counts quiet things in line {i + 1} of its abstract.");
+                y -= Step;
+            }
+            return Write(new List<Page> { p });
+        }
+
         // Two columns of running text; the left one ends in the middle of a sentence above a footnote.
         private static Page FirstPage()
         {
             var p = new Page();
-            p.Text(2, 16, 56, 760, Title);
+            p.Text(2, 16, 56, 772, Title);
+            // three authors side by side, each with the name (bold), the e-mail and the affiliation under each other
+            foreach (var (name, mail, place, x) in new[]
+            {
+                ("Ann Doe", "ann@example.org", "Quiet Institute", 80.0),
+                ("Bob Roe", "bob@example.org", "Made-up University", 165.0),
+                ("Cy Poe", "cy@example.org", "Quiet Institute", 252.0),
+            })
+            {
+                p.Text(2, 11, x, 754, name).Text(1, 8, x - 8, 743, mail).Text(1, 8, x - 8, 733, place);
+            }
             p.Text(2, 12, Left, 720, "1 Introduction");
             var left = new[]
             {
@@ -93,20 +182,92 @@ namespace Caret.ConverterTests
             p.Text(3, Body, 128, 728, "K");
             p.Text(3, 7, 136, 732, "xy");
             p.Text(1, Body, 148, 728, "= 0.88 was high for all of them.");
+            // A display formula on lines of its own: s = 1/N with a sum from i=1 to n of y_i, numbered (1).
+            p.Text(1, Body, Left, 708, "The mean is the following sum of quiet things:");
+            p.Text(3, Body, 120, 680, "s").Text(1, Body, 130, 680, "=");
+            p.Text(1, Body, 146, 687, "1").Text(3, Body, 144, 673, "N");
+            p.Sign(Body, 158, 678, 229);
+            p.Text(1, 7, 158, 666, "i=1").Text(1, 7, 162, 693, "n");
+            p.Text(3, Body, 174, 680, "y").Text(1, 7, 179, 678, "i");
+            p.Text(1, Body, 300, 680, "(1)");
+            p.Text(1, Body, Left, 650, "After the formula the text goes on as usual.");
             // a footnote whose raised mark all but touches its first word (the "2" is 3.34 points wide at 6 points; 0.3 points apart)
             p.Text(1, 6, Left, 92, "2").Text(1, 8, Left + 3.64, 90, "Second note, its mark touching its text.");
+            return p;
+        }
+
+        // A bar chart drawn with shapes: eight bars, two axes, numbers on the side, a letter under each bar, and its caption.
+        public const string ChartCaption = "Figure 1: Made-up bars of quiet things.";
+
+        private static Page ChartPage()
+        {
+            var p = new Page();
+            p.Text(1, Body, Left, 760, "The chart below counts quiet things in eight places.");
+            p.Line(80, 500, 80, 700).Line(80, 500, 400, 500);
+            for (var i = 0; i < 8; i++)
+            {
+                p.Box(95 + i * 38, 500, 24, 30 + i * 20);
+                p.Text(1, 7, 103 + i * 38, 488, ((char)('A' + i)).ToString());
+            }
+            // the numbers on the side end a few points left of the axis, as a chart program sets them
+            foreach (var (value, y) in new[] { ("0", 500), ("50", 600), ("100", 700) }) p.Text(1, 7, 76 - value.Length * 3.9, y - 2, value);
+            p.Text(1, 9, Left, 470, ChartCaption);
+            p.Text(1, Body, Left, 440, "After the chart the text goes on about the quiet things.");
+            return p;
+        }
+
+        // Rows of text on grey bands: the bands lie under words, so they are shading, not a figure.
+        private static Page ShadedRowsPage()
+        {
+            var p = new Page();
+            for (var i = 0; i < 6; i++)
+            {
+                p.Box(Left - 4, 756 - i * 18, 300, 16);
+                p.Text(1, Body, Left, 760 - i * 18, $"Shaded row {i + 1} says something quiet.");
+            }
+            return p;
+        }
+
+        // A table between rules whose heading has two rows: "Group A" centred over its columns x and y, "Group B" over its own,
+        // with no short rule under them (as a paper's booktabs table without \cmidrule). It starts with two rules, as some do.
+        private static Page GroupedTablePage()
+        {
+            var p = new Page();
+            p.Text(1, 9, Left, 790, "Table 1: Made-up counts in two groups.");
+            p.Line(Left, 782, 340, 782).Line(Left, 779, 340, 779);
+            p.Text(1, 9, 169, 768, "Group A").Text(1, 9, 269, 768, "Group B");
+            foreach (var (text, x) in new[] { ("Name", 60.0), ("x", 158.0), ("y", 208.0), ("x", 258.0), ("y", 308.0) }) p.Text(1, 9, x, 754, text);
+            p.Line(Left, 749, 340, 749);
+            var y = 738.0;
+            foreach (var (name, values) in new[] { ("North", "1 2 3 4"), ("South", "5 6 7 8"), ("East", "9 10 11 12") })
+            {
+                p.Text(1, 9, 60, y, name);
+                var cells = values.Split(' ');
+                for (var c = 0; c < 4; c++) p.Text(1, 9, 158 + c * 50, y, cells[c]);
+                y -= 12;
+            }
+            p.Line(Left, y + 6, 340, y + 6);
             return p;
         }
 
         private static Page FillerPage(int number)
         {
             var p = new Page();
-            var y = 760.0;
-            for (var i = 0; i < 6; i++)
+            var lines = new[]
             {
-                p.Text(1, Body, Left, y, $"Page {number} goes on about quiet things in line {i + 1} of its text.");
+                "goes on about quiet things and how they are counted,",
+                "then about the seasons, which change them a little,",
+                "and about the patience it takes to notice any of it.",
+            };
+            var y = 760.0;
+            foreach (var line in lines)
+            {
+                p.Text(1, Body, Left, y, $"Page {number} {line}");
                 y -= Step;
             }
+            // a line and an e-mail under it, as a later page of a report may have: not an author
+            p.Text(1, Body, Left, y - Step, "Support");
+            p.Text(1, Body, Left, y - Step * 2, "help@example.org");
             return p;
         }
 
@@ -150,13 +311,13 @@ namespace Caret.ConverterTests
             }
             var catalog = Add("");
             var pageTree = Add("");
-            var fonts = new[] { "Helvetica", "Helvetica-Bold", "Times-Italic" }
-                .Select(name => Add($"<< /Type /Font /Subtype /Type1 /BaseFont /{name} /Encoding /WinAnsiEncoding >>")).ToArray();
+            var fonts = new[] { "Helvetica", "Helvetica-Bold", "Times-Italic", "Symbol" }
+                .Select(name => Add($"<< /Type /Font /Subtype /Type1 /BaseFont /{name}{(name == "Symbol" ? "" : " /Encoding /WinAnsiEncoding")} >>")).ToArray();
             var pageIds = new List<int>();
             foreach (var page in pages)
             {
                 var content = Add($"<< /Length {Encoding.ASCII.GetByteCount(page.Content.ToString())} >>\nstream\n{page.Content}endstream");
-                pageIds.Add(Add($"<< /Type /Page /Parent {pageTree} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 {fonts[0]} 0 R /F2 {fonts[1]} 0 R /F3 {fonts[2]} 0 R >> >> /Contents {content} 0 R >>"));
+                pageIds.Add(Add($"<< /Type /Page /Parent {pageTree} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 {fonts[0]} 0 R /F2 {fonts[1]} 0 R /F3 {fonts[2]} 0 R /F4 {fonts[3]} 0 R >> >> /Contents {content} 0 R >>"));
             }
             objects[catalog - 1] = $"<< /Type /Catalog /Pages {pageTree} 0 R >>";
             objects[pageTree - 1] = $"<< /Type /Pages /Kids [{string.Join(" ", pageIds.Select(i => $"{i} 0 R"))}] /Count {pageIds.Count} >>";

@@ -62,6 +62,88 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void Authors_set_side_by_side_are_one_item_each_with_their_e_mail_and_affiliation()
+        {
+            // it used to be "### Ann Doe Bob Roe Cy Poe", then a line of the three e-mails, then one of the three affiliations
+            Assert.Contains("- Ann Doe, ann@example.org, Quiet Institute\n- Bob Roe, bob@example.org, Made-up University\n- Cy Poe, cy@example.org, Quiet Institute", markdown);
+        }
+
+        [Fact]
+        public void A_title_set_a_little_larger_than_the_text_is_not_part_of_its_author()
+        {
+            var path = Path.Combine(work, "note.pdf");
+            File.WriteAllBytes(path, PdfPaperSample.BuildSmallTitle());
+            var note = DocumentConverter.Convert(path, new ConversionOptions { ImageDirectory = Path.Combine(work, "images-note"), ImageLinkPrefix = "images" })
+                .Markdown.Replace("\r\n", "\n");
+            Assert.Contains("- Ann Doe, ann@example.org", note);
+            Assert.DoesNotContain("- Quiet Things", note);
+            Assert.Contains("Quiet Things", note);
+        }
+
+        [Fact]
+        public void Author_names_in_the_title_s_size_are_still_authors()
+        {
+            var path = Path.Combine(work, "names.pdf");
+            File.WriteAllBytes(path, PdfPaperSample.BuildSameSizeNames());
+            var note = DocumentConverter.Convert(path, new ConversionOptions { ImageDirectory = Path.Combine(work, "images-names"), ImageLinkPrefix = "images" })
+                .Markdown.Replace("\r\n", "\n");
+            Assert.Contains("- Ann Doe, ann@example.org\n- Bob Roe, bob@example.org", note);
+            Assert.DoesNotContain("- Quiet Things", note);
+        }
+
+        [Fact]
+        public void One_author_s_name_in_the_title_s_size_right_under_it_is_still_the_author()
+        {
+            var path = Path.Combine(work, "name-under-title.pdf");
+            File.WriteAllBytes(path, PdfPaperSample.BuildNameUnderTitle());
+            var note = DocumentConverter.Convert(path, new ConversionOptions { ImageDirectory = Path.Combine(work, "images-name"), ImageLinkPrefix = "images" })
+                .Markdown.Replace("\r\n", "\n");
+            Assert.Contains("- Ann Doe, ann@example.org", note);
+            Assert.DoesNotContain("- Quiet Things", note);
+        }
+
+        [Fact]
+        public void A_later_page_read_on_its_own_has_no_authors()
+        {
+            // page 3 has a line with an e-mail under it; read alone, it is still not the paper's first page
+            var page3 = DocumentConverter.Convert(Path.Combine(work, "paper.pdf"), new ConversionOptions { PdfPages = "3", ImageDirectory = Path.Combine(work, "images3"), ImageLinkPrefix = "images" })
+                .Markdown.Replace("\r\n", "\n");
+            Assert.Contains("help@example.org", page3);
+            Assert.DoesNotContain("- Support", page3);
+            Assert.DoesNotContain("- Page 3", page3);
+        }
+
+        [Fact]
+        public void A_display_formula_is_one_line_with_its_fraction_and_the_limits_of_its_sum()
+        {
+            // it used to come out as "s = y i (1)" between loose lines "1", "n", "N" and "i=1"
+            Assert.Contains("The mean is the following sum of quiet things:\n\ns = 1/N ∑\\_{i=1}^{n} y_i (1)\n\nAfter the formula", markdown);
+        }
+
+        [Fact]
+        public void A_drawn_chart_becomes_one_placeholder_with_its_caption_and_its_labels_leave_the_text()
+        {
+            // it used to come out as loose numbers and letters ("100", "50", "0 A B C D E F G H") before its caption
+            Assert.Contains("The chart below counts quiet things in eight places.\n\n[" + PdfPaperSample.ChartCaption + "]\n\nAfter the chart", markdown);
+            Assert.DoesNotContain("A B C D", markdown);
+            Assert.DoesNotContain("\n100\n", markdown);
+        }
+
+        [Fact]
+        public void A_heading_over_two_columns_without_a_rule_under_it_is_written_over_each_of_them()
+        {
+            // it used to be the first table row ("Name | x | y ...") under a heading of pieces, or "Group A" over one column only
+            Assert.Contains("| Name | Group A x | Group A y | Group B x | Group B y |\n| --- | --- | --- | --- | --- |\n| North | 1 | 2 | 3 | 4 |", markdown);
+        }
+
+        [Fact]
+        public void Rows_of_text_on_shaded_bands_stay_text()
+        {
+            for (var row = 1; row <= 6; row++) Assert.Contains($"Shaded row {row} says something quiet.", markdown);
+            Assert.Single(markdown.Split('\n'), l => l.StartsWith("[Figure", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void Each_entry_of_a_numbered_reference_list_is_an_item_of_its_own()
         {
             var entries = markdown.Split('\n').Where(l => l.StartsWith("- [", StringComparison.Ordinal)).ToList();

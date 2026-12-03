@@ -95,7 +95,7 @@ namespace Typedown.WinUI.Services.Conversion
             public string Uri;
         }
 
-        private sealed class Rule
+        internal sealed class Rule
         {
             public double Left, Right, Y;
         }
@@ -175,6 +175,26 @@ namespace Typedown.WinUI.Services.Conversion
             // goes on in the next column ("satisficing, ∗ Corresponding authors. acquiescence"). Each is written before the next heading.
             var footnotes = TakeFootnotes(lines, bodySize);
 
+            // The front matter of a paper: the lines of its first page before the abstract (or the introduction), where the authors are.
+            // (only on the paper's own first page: a range of later pages has no front matter)
+            var frontMatterEnd = lines.Count == 0 || lines[0].Page != 1 ? 0 : lines.FindIndex(l => l.Page != 1 || FrontMatterEnd.IsMatch(l.Text));
+            if (frontMatterEnd < 0) frontMatterEnd = lines.Count;
+            // (the title, never an author's line even when set only a little larger than the names: the first lines of the front matter in
+            // its largest type, when that is larger than the text, each one block of words without an e-mail, set right under each other.
+            // A gap ends it: names in the same size further down, or side by side in columns, are the authors'; so is a line with an e-mail
+            // right under it, a name however close it stands)
+            var titleSize = lines.Take(frontMatterEnd).Where(l => l.TableMarkdown == null).Select(l => l.Size).DefaultIfEmpty(0).Max();
+            var titleLines = new HashSet<Line>();
+            if (titleSize > bodySize * 1.1)
+                for (var t = lines.FindIndex(0, frontMatterEnd, l => l.TableMarkdown == null && l.Size >= titleSize - 0.25);
+                     t >= 0 && t < frontMatterEnd && lines[t].TableMarkdown == null && lines[t].Size >= titleSize - 0.25 && Cells(lines[t]).Count == 1 && !lines[t].Text.Contains('@')
+                     && !(t + 1 < lines.Count && lines[t + 1].TableMarkdown == null && lines[t + 1].Text.Contains('@')); t++)
+                {
+                    titleLines.Add(lines[t]);
+                    if (t + 1 < frontMatterEnd && lines[t].Bottom - lines[t + 1].Top > lines[t].Size * 0.6) break;
+                }
+            bool IsTitle(Line l) => titleLines.Contains(l);
+
             var lineStep = Median(lines.Zip(lines.Skip(1), (a, b) => (a, b))
                 .Where(p => p.a.TableMarkdown == null && p.b.TableMarkdown == null && p.a.Page == p.b.Page && Math.Abs(p.a.Size - bodySize) < 0.6 && Math.Abs(p.b.Size - bodySize) < 0.6 && p.a.Bottom > p.b.Bottom)
                 .Select(p => p.a.Bottom - p.b.Bottom).Where(d => d > 0 && d < bodySize * 3).DefaultIfEmpty(bodySize * 1.2));
@@ -186,6 +206,11 @@ namespace Typedown.WinUI.Services.Conversion
             int HeadingRank(double size) => Math.Clamp(headingSizes.IndexOf(Math.Round(size * 2) / 2) + 1, 1, 3);
 
             var blocks = new List<string>();
+            // the page of each block (a figure's placeholder joins only a caption, or another placeholder, of its own page)
+            var blockPages = new List<int>();
+            var currentPage = 0;
+            var paragraphPage = 0;
+            void Pages(int page) { while (blockPages.Count < blocks.Count) blockPages.Add(page); }
             var paragraph = new StringBuilder();
             string paragraphKind = null; // "p", "h" (by size), "h3" (bold line), "li"
             double paragraphSize = 0;
@@ -193,6 +218,7 @@ namespace Typedown.WinUI.Services.Conversion
             string openLink = null; // the web address whose text carried on from the line before
             double? listBase = null; // the left edge of the bullet list being read (nesting is measured from it, not from the page)
             var inReferences = false; // under a "References" heading: each "[12] Author..." is an entry of its own
+            var afterEquation = false; // the line before was a numbered formula, which is a paragraph of its own
 
             void Flush()
             {
@@ -202,6 +228,7 @@ namespace Typedown.WinUI.Services.Conversion
                 // A long run of sentences set a little larger or in bold (a notice at the top of a paper) is text, not a heading.
                 if ((paragraphKind == "h" || paragraphKind == "h3") && text.Length > 120 && text.EndsWith('.')) paragraphKind = "p";
                 if (paragraphKind is "h" or "h3" or "hc") inReferences = ReferencesHeading.IsMatch(text);
+                Pages(currentPage);
                 blocks.Add(paragraphKind switch
                 {
                     "h" => new string('#', HeadingRank(paragraphSize)) + " " + Plain(text),
@@ -210,6 +237,7 @@ namespace Typedown.WinUI.Services.Conversion
                     "li" => text, // already formatted
                     _ => MarkdownText.EscapeBlockStart(text),
                 });
+                Pages(paragraphPage);
                 paragraph.Clear();
                 paragraphKind = null;
             }
@@ -228,13 +256,17 @@ namespace Typedown.WinUI.Services.Conversion
                         if (note.Length == 0) note.Append(text);
                         else JoinLine(note, text, vocabulary);
                     }
+                    Pages(currentPage);
                     blocks.Add(MarkdownText.EscapeBlockStart(note.ToString().Trim()));
+                    Pages(footnotes[footnoteNext].Lines[0].Page);
                 }
             }
 
             for (var i = 0; i < lines.Count; i++)
             {
+                Pages(currentPage); // (what the line before added is on its page)
                 var line = lines[i];
+                currentPage = line.Page;
 
                 // A table found between rules.
                 if (line.TableMarkdown != null)
@@ -255,6 +287,27 @@ namespace Typedown.WinUI.Services.Conversion
                     blocks.Add("- " + Plain(contents.Groups[1].Value) + " … " + contents.Groups[2].Value);
                     previous = line;
                     continue;
+                }
+
+                // The authors of a paper, set in columns on its first page before the abstract (AuthorCards); their names may be a little
+                // larger than the text, the title much larger.
+                if (i < frontMatterEnd && line.Size < bodySize * 1.4 && line.Words.Count < 12 && !IsTitle(line))
+                {
+                    var end = i;
+                    bool Joins(Line a, Line b) => b.TableMarkdown == null && b.Page == a.Page && b.Bottom < a.Bottom && a.Bottom - b.Top < lineStep * 2.5
+                        && b.Size < bodySize * 1.4 && b.Words.Count < 12 && !IsTitle(b);
+                    while (end + 1 < frontMatterEnd && Joins(lines[end], lines[end + 1])) end++;
+                    var run = lines.GetRange(i, end - i + 1);
+                    var cards = run.Count >= 2 && run.Any(l => l.Text.Contains('@')) ? AuthorCards(run) : null;
+                    if (cards != null)
+                    {
+                        Flush();
+                        openLink = null;
+                        foreach (var card in cards) blocks.Add("- " + card); // (already Markdown, with its links)
+                        i = end;
+                        previous = null;
+                        continue;
+                    }
                 }
 
                 // Code: lines in a monospaced font, with the indentation they have on the page.
@@ -329,6 +382,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var isBullet = IsBulletMarker(first) && line.Words.Count > 1;
                 var isNumbered = NumberedMarker.IsMatch(first.Text) && line.Words.Count > 1 && kind == "p";
                 var isReference = referenceEntry && kind == "p";
+                var isEquation = kind == "p" && IsNumberedEquation(line.Words);
                 // A flow break: a new page, or a jump back up to the top of the next column.
                 var flowBreak = previous != null && (previous.Page != line.Page || line.Bottom > previous.Bottom);
                 var gap = previous != null && !flowBreak ? previous.Bottom - line.Bottom : double.MaxValue;
@@ -337,7 +391,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var continuesOverPage = flowBreak && kind == "p" && (paragraphKind == "p" || paragraphKind == "li")
                     && !Regex.IsMatch(paragraph.ToString().TrimEnd(), @"[.!?:;»""”)]$") && char.IsLower(line.Text[0]);
                 var newParagraph = previous == null || paragraphKind == null
-                    || isBullet || isNumbered || isReference || (kind == "p" && SubsectionNumber.IsMatch(line.Text))
+                    || isBullet || isNumbered || isReference || isEquation || afterEquation || (kind == "p" && SubsectionNumber.IsMatch(line.Text))
                     || kind != (paragraphKind == "li" ? "p" : paragraphKind)
                     || Math.Abs(line.Size - previous.Size) > bodySize * 0.12
                     || (gap > lineStep * Math.Max(1, line.Size / bodySize) * 1.45 && !continuesOverPage);
@@ -347,6 +401,7 @@ namespace Typedown.WinUI.Services.Conversion
                     var continuesList = paragraphKind == "li";
                     Flush();
                     if (kind != "p") WriteFootnotes(i);
+                    paragraphPage = line.Page;
                     openLink = null;
                     if (isBullet || isNumbered)
                     {
@@ -381,10 +436,13 @@ namespace Typedown.WinUI.Services.Conversion
                     var text = paragraphKind == "li" || paragraphKind == "p" ? Markup(line.Words, ref openLink, runIn: false) : line.Text;
                     JoinLine(paragraph, text, vocabulary);
                 }
+                afterEquation = isEquation;
                 previous = line;
             }
             Flush();
             WriteFootnotes(int.MaxValue);
+            Pages(currentPage);
+            JoinFigureCaptions(blocks, blockPages);
 
             var sb = new StringBuilder();
             for (var i = 0; i < blocks.Count; i++)
@@ -594,6 +652,27 @@ namespace Typedown.WinUI.Services.Conversion
                 foreach (var word in table.Words) words.Remove(word);
                 tableLines.Add(table.Line);
             }
+            // Then figures: the words of a drawn one (axis labels, a legend, the boxes of a diagram) leave the text too, and a placeholder
+            // that the caption is joined to takes their place. Words over a picture stay: a picture holds no text of the PDF's, so what is
+            // written over it was put there to be read (a title on a photograph).
+            foreach (var (left, bottom, right, top, picture) in FindFigures(page, words, tableLines))
+            {
+                var box = new WordBox { Text = "", Left = left, Right = right, Top = top, Bottom = bottom, Size = 0 };
+                if (!picture)
+                {
+                    var (gone, kept) = FigureWords(words, left, bottom, right, top);
+                    if (gone == null) continue; // a panel of text in a decorated box
+                    foreach (var word in gone) words.Remove(word);
+                    // (the placeholder covers the figure's own words, and starts under a title kept above them)
+                    if (gone.Count > 0)
+                    {
+                        var (goneTop, goneBottom) = (gone.Max(w => w.Top), gone.Min(w => w.Bottom));
+                        var above = kept.Where(l => l.Bottom > (goneTop + goneBottom) / 2).Select(l => l.Bottom - 0.5).DefaultIfEmpty(goneTop).Min();
+                        box = new WordBox { Text = "", Left = gone.Min(w => w.Left), Right = gone.Max(w => w.Right), Top = Math.Max(Math.Min(goneTop, above), goneBottom), Bottom = goneBottom, Size = 0 };
+                    }
+                }
+                tableLines.Add(new Line { TableMarkdown = FigureMark, Words = { box } });
+            }
             return PageLines(words, tableLines, page.Number, page.Width, page.Height).ToList();
         }
 
@@ -669,7 +748,7 @@ namespace Typedown.WinUI.Services.Conversion
             if (top - bottom < size * 0.3) top = bottom + size * 0.72;
             return new WordBox
             {
-                Text = MathLetters(Unligature(text.ToString().Trim())),
+                Text = StripSignVariants(MathLetters(Unligature(text.ToString().Trim()))),
                 Left = letters.Min(l => l.GlyphRectangle.Left),
                 Right = letters.Max(l => l.GlyphRectangle.Right),
                 Top = top,
@@ -793,8 +872,15 @@ namespace Typedown.WinUI.Services.Conversion
                 var lines = BlockLines(block.Where(w => !tables.ContainsKey(w)).ToList(), pageNumber, width, height);
                 var blockTables = block.Where(w => tables.ContainsKey(w)).Select(w => tables[w]).ToList();
                 if (blockTables.Count == 0) { ordered.AddRange(lines); continue; }
-                // Tables sit among the block's lines where they are on the page.
-                var merged = lines.Concat(blockTables).OrderByDescending(l => l.Top).ToList();
+                // Tables sit among the block's lines where they are on the page. A figure never stands between lines that run beside or
+                // across it (a chart to the right of a slide's title and text, decorations behind a contents list): a figure beside the
+                // text comes after the block's text, one across lines comes after the lowest of them.
+                bool Across(Line t, Line l) => l.Top > t.Bottom && l.Bottom < t.Top;
+                bool Beside(Line t) => t.TableMarkdown == FigureMark && lines.Any(l => Across(t, l))
+                    && !lines.Any(l => Across(t, l) && l.Left < t.Words[0].Right && l.Words.Max(w => w.Right) > t.Words[0].Left);
+                double Place(Line l) => l.TableMarkdown != FigureMark || !lines.Any(x => Across(l, x)) ? l.Top : lines.Where(x => Across(l, x)).Min(x => x.Bottom) - 0.01;
+                var merged = lines.Concat(blockTables.Where(t => !Beside(t))).OrderByDescending(Place).ToList();
+                merged.AddRange(blockTables.Where(Beside));
                 ordered.AddRange(merged);
             }
             ordered.AddRange(edgeLines.Where(l => l.Top <= height * 0.5));
@@ -888,7 +974,7 @@ namespace Typedown.WinUI.Services.Conversion
             if (words.Count == 0) return new List<Line>();
             var left = words.Min(w => w.Left);
             var gutter = FindGutter(words, left, words.Max(w => w.Right) - left);
-            var all = GroupLines(words, pageNumber);
+            var all = JoinEquations(GroupLines(words, pageNumber));
             foreach (var line in all)
             {
                 line.IsEdge = line.Top > height * 0.93 || line.Bottom < height * 0.07;
@@ -962,10 +1048,11 @@ namespace Typedown.WinUI.Services.Conversion
         internal static List<WordBox> AttachScripts(List<WordBox> sorted)
         {
             if (sorted.Count < 2) return sorted;
-            // (the size of the line's largest words: on a short line "K" and a raised "xy", the smaller letters are the more)
-            var lineSize = sorted.Where(w => w.Text.Length > 0).Select(w => w.Size).DefaultIfEmpty(0).Max();
+            // (the size of the line's largest words: on a short line "K" and a raised "xy", the smaller letters are the more; not a ∑,
+            // which can be set larger than the letters)
+            var lineSize = sorted.Where(w => w.Text.Length > 0 && !IsBigSign(w)).Select(w => w.Size).DefaultIfEmpty(0).Max();
             if (lineSize <= 0) return sorted;
-            var own = sorted.Where(w => w.Size >= lineSize * 0.85 && w.Text.Length > 0).ToList();
+            var own = sorted.Where(w => w.Size >= lineSize * 0.85 && w.Size <= lineSize && w.Text.Length > 0 && !IsBigSign(w)).ToList();
             if (own.Count == 0) return sorted;
             var baseline = Median(own.Select(w => w.Baseline));
             var result = new List<WordBox>();
@@ -1003,6 +1090,138 @@ namespace Typedown.WinUI.Services.Conversion
                 result.Add(word);
             }
             return result;
+        }
+
+        // --- Display formulas ---
+
+        private static readonly Regex EquationNumber = new(@"^\(\d{1,3}[a-z]?\)$", RegexOptions.Compiled);
+        private const string BigOperators = "∑∏∐∫∬∭∮⋃⋂⨁⨂⨀";
+
+        private static readonly HashSet<string> LimitWords = new() { "sup", "inf", "max", "min", "lim", "argmax", "argmin", "limsup", "liminf" };
+
+        // ∑, ∏, ∫...: a sign that makes a line a formula
+        // Without the variation selectors that some fonts put after a maths sign ("∑︁"); after other characters (♥︎) they stay.
+        internal static string StripSignVariants(string text) => Regex.Replace(text, "(?<=\\p{Sm})[\uFE00-\uFE0F]", "");
+
+        // A numbered formula: its number at the end ("(3)"), and maths letters or a relation (a line of prose can end in "(2)" too).
+        internal static bool IsNumberedEquation(List<WordBox> words)
+        {
+            var ws = words.Where(w => w.Text.Length > 0).ToList();
+            return ws.Count > 0 && EquationNumber.IsMatch(ws[^1].Text) && ws.Any(w => w.IsMath || Regex.IsMatch(w.Text, "^[=<>≤≥≈∝∈≡±×·]$"));
+        }
+
+        private static bool IsBigSign(WordBox w) => w.Text.Length > 0 && BigOperators.Contains(w.Text[0]);
+
+        // ...and, inside a formula, the words that take limits under them too (sup, max, min, lim)
+        private static bool IsBigOperator(WordBox w) => IsBigSign(w) || (w.Text.Length > 0 && !w.Mono && LimitWords.Contains(w.Text));
+
+        // Where a line's own letters stand: its words of the line's size, not a raised numerator or a tall ∑.
+        private static double LineBaseline(Line line)
+        {
+            var size = line.Words.Where(w => w.Text.Length > 0).Select(w => w.Size).DefaultIfEmpty(0).Max();
+            var own = line.Words.Where(w => w.Text.Length > 0 && !IsBigSign(w) && w.Size >= size * 0.85).ToList();
+            return Median((own.Count > 0 ? own : line.Words).Select(w => w.Baseline));
+        }
+
+        // A formula set on lines of its own: the parts set above and below its line (the limits of a sum, the numerator and the
+        // denominator of a fraction) are read as lines of their own and come out as loose pieces ("1 ∑", "N_s c ∈ C_s"). A line with
+        // a big operator or an equation number takes the short lines of signs and maths letters just above and below it, and is
+        // written on one line: what is over or under ∑ is its limits (∑_{c ∈ C_s}, ∑_{i=1}^{5}), a part above with a part right under
+        // it is a fraction (1/N_s), the rest stands where it is.
+        internal static List<Line> JoinEquations(List<Line> lines)
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var main = lines[i];
+                var mainWords = main.Words.Where(w => w.Text.Length > 0).ToList();
+                if (mainWords.Count == 0 || mainWords.Count > 24) continue;
+                var numbered = IsNumberedEquation(mainWords);
+                if (!numbered && !mainWords.Any(IsBigSign)) continue;
+                var size = mainWords.Max(w => w.Size);
+                // (the size of the formula's letters, without a tall sum sign)
+                var letterSize = mainWords.Where(w => !IsBigSign(w)).Select(w => w.Size).DefaultIfEmpty(size).Max();
+                var baseline = LineBaseline(main);
+                var operators = mainWords.Where(IsBigOperator).ToList();
+                var body = mainWords.Where(w => !EquationNumber.IsMatch(w.Text)).ToList();
+                if (body.Count == 0) continue;
+                var (left, right) = (body.Min(w => w.Left) - size * 2, body.Max(w => w.Right) + size * 2);
+                // (a part line is maths letters, signs and small type, or a few very short tokens: "N", "i=1"; prose has longer words)
+                bool IsPart(Line n) =>
+                    n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
+                    && n.Words.Min(w => w.Left) >= left && n.Words.Max(w => w.Right) <= right
+                    && !IsNumberedEquation(n.Words) // (the next numbered formula is a formula of its own)
+                    // (not the last line of a sentence: a part that ends in a full stop is the limit of a big operator, each word set small
+                    // right under or over it, where a limit is attached below; small type alone is no proof when the formula's letters are large)
+                    && (!Regex.IsMatch(n.Text, @"(?<!\.\.)[.!?]$") || n.Words.All(w => w.Size < letterSize * 0.85 && Math.Abs(w.Baseline - baseline) > size * 0.25
+                        && operators.Any(op => (w.Left + w.Right) / 2 >= op.Left - 2 && (w.Left + w.Right) / 2 <= op.Right + 2)))
+                    && (n.Words.Count(w => w.IsMath || !w.Text.Any(char.IsLetter) || w.Size < size * 0.85) * 2 >= n.Words.Count
+                        || (n.Words.Count <= 3 && n.Words.All(w => w.Text.Length <= 4)));
+                var parts = new List<Line>();
+                for (var j = i - 1; j >= 0 && j >= i - 2 && IsPart(lines[j]); j--) parts.Add(lines[j]);
+                for (var j = i + 1; j < lines.Count && j <= i + 2 && IsPart(lines[j]); j++) parts.Add(lines[j]);
+                if (parts.Count == 0) continue;
+
+                var loose = parts.SelectMany(p => p.Words).Where(w => w.Text.Length > 0).ToList();
+                // (a word of a part line that stands on the formula's own line, such as "=" beside a fraction, is on that line)
+                bool High(WordBox w) => w.Baseline > baseline + size * 0.25;
+                bool Low(WordBox w) => w.Baseline < baseline - size * 0.25;
+                var row = new List<WordBox>(mainWords);
+                // a big operator set on a line of its own (taller than the line) belongs to the formula's line
+                foreach (var op in loose.Where(IsBigSign).ToList()) { row.Add(op); loose.Remove(op); }
+                foreach (var op in row.Where(IsBigOperator).ToList())
+                {
+                    bool Over(WordBox w) => (w.Left + w.Right) / 2 >= op.Left - 2 && (w.Left + w.Right) / 2 <= op.Right + 2 && w.Size < size * 0.9;
+                    var under = loose.Where(w => Over(w) && Low(w)).OrderBy(w => w.Left).ToList();
+                    var over = loose.Where(w => Over(w) && High(w)).OrderBy(w => w.Left).ToList();
+                    if (under.Count > 0) op.Text += "_{" + string.Join(" ", under.Select(w => w.Text)) + "}";
+                    if (over.Count > 0) op.Text += "^{" + string.Join(" ", over.Select(w => w.Text)) + "}";
+                    foreach (var w in under.Concat(over)) loose.Remove(w);
+                }
+                // fractions: the words above the line, in groups side by side, each over the words below it
+                var aboveGroups = new List<List<WordBox>>();
+                foreach (var w in loose.Where(High).OrderBy(w => w.Left))
+                {
+                    if (aboveGroups.Count > 0 && w.Left - aboveGroups[^1].Max(x => x.Right) < size * 0.6) aboveGroups[^1].Add(w);
+                    else aboveGroups.Add(new List<WordBox> { w });
+                }
+                // (a word below belongs to one numerator: of those it reaches under, the one whose middle is nearest its own)
+                double Middle(List<WordBox> ws) => (ws.Min(x => x.Left) + ws.Max(x => x.Right)) / 2;
+                var owner = loose.Where(Low).ToDictionary(w => w, w => aboveGroups
+                    .Where(g => w.Right > g.Min(x => x.Left) - 3 && w.Left < g.Max(x => x.Right) + 3)
+                    .OrderBy(g => Math.Abs(Middle(g) - (w.Left + w.Right) / 2)).FirstOrDefault());
+                foreach (var numerator in aboveGroups)
+                {
+                    var l = numerator.Min(w => w.Left);
+                    var denominator = loose.Where(w => Low(w) && owner.TryGetValue(w, out var o) && o == numerator).OrderBy(w => w.Left).ToList();
+                    if (denominator.Count == 0) continue;
+                    // small parts stacked right after a word are its exponent and index (‖w‖ with 2 over 2), not a fraction
+                    var stackedOn = row.Where(w => w.Right <= l + 1 && l - w.Right < size * 0.4).OrderByDescending(w => w.Right).FirstOrDefault();
+                    if (stackedOn != null && numerator.Concat(denominator).All(w => w.Size < size * 0.85))
+                    {
+                        stackedOn.Text += "_{" + string.Join(" ", denominator.Select(w => w.Text)) + "}^{" + string.Join(" ", numerator.Select(w => w.Text)) + "}";
+                        foreach (var w in numerator.Concat(denominator)) loose.Remove(w);
+                        continue;
+                    }
+                    string Part(List<WordBox> ws)
+                    {
+                        var text = string.Join(" ", ws.Select(w => w.Text));
+                        return ws.Count > 1 || Regex.IsMatch(text, @"[+\-−=±·×]") ? "(" + text + ")" : text;
+                    }
+                    var all = numerator.Concat(denominator).ToList();
+                    row.Add(new WordBox
+                    {
+                        Text = Part(numerator) + "/" + Part(denominator),
+                        Left = all.Min(w => w.Left), Right = all.Max(w => w.Right), Top = main.Top, Bottom = main.Bottom,
+                        Size = size, Baseline = baseline, IsMath = true,
+                    });
+                    foreach (var w in all) loose.Remove(w);
+                }
+                row.AddRange(loose);
+                main.Words = row.OrderBy(w => w.Left).ToList();
+                foreach (var part in parts) lines.Remove(part);
+                i = lines.IndexOf(main);
+            }
+            return lines;
         }
 
         // Pieces that touch with no space between them are one word: a number set in three fonts ("+78" "." "0"),
@@ -1068,7 +1287,7 @@ namespace Typedown.WinUI.Services.Conversion
 
         // --- Tables drawn with rules ---
 
-        private sealed class RuledTable
+        internal sealed class RuledTable
         {
             public Line Line;
             public List<WordBox> Words;
@@ -1150,6 +1369,169 @@ namespace Typedown.WinUI.Services.Conversion
             return found.Where(t => t.Words.All(w => taken.Add(w))).ToList();
         }
 
+        // --- Figures ---
+
+        // The placeholder of a figure; its caption is joined to it ("[Figure 2: Comparison of ...]", JoinFigureCaptions).
+        private const string FigureMark = "[Figure]";
+        private static readonly Regex FigureCaption = new(@"^(Figure|Fig\.|Abbildung|Figura|Rysunek|Ilustración)\s*\d+[a-z]?\s*[:.]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // A figure (a chart, a diagram, a photograph): an embedded picture, or a cluster of drawn shapes that are more than straight
+        // rules (bars, curves, boxes, arrows), at least six of them, each within 16 points of another (the bars of a chart); then it
+        // takes in the rules that touch it (its axes), so the numbers beside an axis are near it. Not a figure: shapes that mostly lie under words (shaded table rows, a highlighted box), a frame around running
+        // text, or what overlaps a table found by its rules.
+        private static List<(double Left, double Bottom, double Right, double Top, bool Picture)> FindFigures(Page page, List<WordBox> words, List<Line> tables)
+        {
+            var result = new List<(double, double, double, double, bool)>();
+            var shapes = new List<(double L, double B, double R, double T, bool Picture)>();
+            var rules = new List<(double L, double B, double R, double T)>();
+            try
+            {
+                foreach (var image in page.GetImages())
+                {
+                    // (a picture as large as half the page is a background)
+                    var b = image.Bounds;
+                    if (b.Width >= 40 && b.Height >= 30 && b.Width * b.Height <= page.Width * page.Height * 0.5) shapes.Add((b.Left, b.Bottom, b.Right, b.Top, true));
+                }
+                if (page.Paths.Count <= 20000)
+                    foreach (var path in page.Paths)
+                    {
+                        var box = path.GetBoundingRectangle();
+                        if (box == null) continue;
+                        var r = box.Value;
+                        // a straight rule is a table's, a separator or an axis; a shape as large as half the page is a background or a frame
+                        if (r.Height < 1.6 || r.Width < 1.6)
+                        {
+                            if (r.Width < page.Width * 0.6 && r.Height < page.Height * 0.6) rules.Add((r.Left, r.Bottom, r.Right, r.Top));
+                            continue;
+                        }
+                        if (r.Width * r.Height > page.Width * page.Height * 0.5) continue;
+                        shapes.Add((r.Left, r.Bottom, r.Right, r.Top, false));
+                    }
+            }
+            catch
+            {
+                return result; // damaged drawing instructions: the text is still worth having
+            }
+            if (shapes.Count == 0) return result;
+
+            // shapes within 16 points of each other make one region
+            var regions = new List<(double L, double B, double R, double T, int Count, bool Picture)>();
+            foreach (var s in shapes)
+            {
+                var region = (s.L, s.B, s.R, s.T, Count: 1, s.Picture);
+                for (var i = regions.Count - 1; i >= 0; i--)
+                {
+                    var o = regions[i];
+                    if (o.Picture != region.Picture) continue;
+                    if (o.L - 16 > region.R || region.L - 16 > o.R || o.B - 16 > region.T || region.B - 16 > o.T) continue;
+                    region = (Math.Min(o.L, region.L), Math.Min(o.B, region.B), Math.Max(o.R, region.R), Math.Max(o.T, region.T), o.Count + region.Count, o.Picture || region.Picture);
+                    regions.RemoveAt(i);
+                }
+                regions.Add(region);
+            }
+            // (a region that grew may now touch one made before it)
+            for (var merged = true; merged;)
+            {
+                merged = false;
+                for (var i = 0; i < regions.Count && !merged; i++)
+                    for (var j = i + 1; j < regions.Count && !merged; j++)
+                    {
+                        var (a, b) = (regions[i], regions[j]);
+                        if (a.Picture != b.Picture) continue;
+                        if (a.L - 16 > b.R || b.L - 16 > a.R || a.B - 16 > b.T || b.B - 16 > a.T) continue;
+                        regions[i] = (Math.Min(a.L, b.L), Math.Min(a.B, b.B), Math.Max(a.R, b.R), Math.Max(a.T, b.T), a.Count + b.Count, a.Picture || b.Picture);
+                        regions.RemoveAt(j);
+                        merged = true;
+                    }
+            }
+
+            foreach (var found in regions)
+            {
+                var g = found;
+                if (!g.Picture && (g.Count < 6 || g.R - g.L < 60 || g.T - g.B < 40)) continue;
+                // the axes: rules that touch the figure, and the rules that touch those
+                for (var grew = !g.Picture; grew;)
+                {
+                    grew = false;
+                    foreach (var (l, b, r, t) in rules)
+                    {
+                        if (l >= g.L && r <= g.R && b >= g.B && t <= g.T) continue;
+                        if (l - 1.5 > g.R || g.L - 1.5 > r || b - 1.5 > g.T || g.B - 1.5 > t) continue;
+                        g = (Math.Min(g.L, l), Math.Min(g.B, b), Math.Max(g.R, r), Math.Max(g.T, t), g.Count, g.Picture);
+                        grew = true;
+                    }
+                }
+                if (tables.Any(t => t.Words[0].Left < g.R && t.Words[0].Right > g.L && t.Words[0].Bottom < g.T && t.Words[0].Top > g.B)) continue;
+                var inside = words.Where(w => (w.Left + w.Right) / 2 >= g.L && (w.Left + w.Right) / 2 <= g.R && w.Center >= g.B && w.Center <= g.T).ToList();
+                // a frame or a shaded box around a paragraph is not a figure, nor is a picture with text written over it (a background)
+                if (inside.Count >= 30 && IsRunningText(inside)) continue;
+                if (g.Picture && inside.Count > 0) continue;
+                if (!g.Picture)
+                {
+                    var own = shapes.Where(s => !s.Picture && s.L >= g.L && s.R <= g.R && s.B >= g.B && s.T <= g.T).ToList();
+                    var underWords = own.Count(s => inside.Any(w => (w.Left + w.Right) / 2 >= s.L && (w.Left + w.Right) / 2 <= s.R && w.Center >= s.B && w.Center <= s.T));
+                    if (underWords * 2 > own.Count) continue;
+                }
+                result.Add((g.L, g.B, g.R, g.T, g.Picture));
+            }
+            return result;
+        }
+
+        // The words of a drawn figure that leave the text: its labels, numbers and short phrases. A line set larger than its labels
+        // (a slide's title that decorations around a chart reach up to) or a sentence (seven words or more, nearly all words) stays.
+        // Gone is null when most of the words stay: that is a panel of text (a pull quote) in a decorated box, not a figure.
+        internal static (List<WordBox> Gone, List<Line> Kept) FigureWords(List<WordBox> words, double left, double bottom, double right, double top)
+        {
+            var bodySize = Mode(words.SelectMany(w => Enumerable.Repeat(Math.Round(w.Size, 1), w.Text.Length)));
+            // A chart's numbers and labels stand just outside what is drawn (left of the axis, under the bars): small words and numbers up to
+            // 16 points away belong to it.
+            bool Near(WordBox w, double margin) => (w.Left + w.Right) / 2 >= left - margin && (w.Left + w.Right) / 2 <= right + margin && w.Center >= bottom - margin && w.Center <= top + margin;
+            var inside = words.Where(w => Near(w, 2) || (Near(w, 16) && (w.Size < bodySize * 0.95 || Regex.IsMatch(w.Text, @"^[\d.,%−–+-]+$")))).ToList();
+            if (inside.Count == 0) return (inside, new List<Line>());
+            // "Larger" is measured against the figure's own small type, its labels (on a slide the title may be the commonest size)
+            var sizes = inside.SelectMany(w => Enumerable.Repeat(w.Size, Math.Max(1, w.Text.Length))).OrderBy(x => x).ToList();
+            var labelSize = Math.Min(bodySize, sizes[sizes.Count / 5]);
+            // (grouped on copies: grouping joins pieces of words, which must happen once, when the page's lines are made)
+            var kept = GroupLines(inside.Select(Clone).ToList(), 0)
+                .Where(l => l.Size >= labelSize * 1.12 || CaptionStart.IsMatch(l.Text) || FigureCaption.IsMatch(l.Text)
+                    // a short sentence ("The model did not converge."): a capital, words, a full stop; labels ("North region") have none
+                    || (l.Words.Count >= 3 && Regex.IsMatch(l.Text, @"^\p{Lu}[^.!?]*\p{Ll}[.!?]$") && l.Words.Count(w => w.Text.Count(char.IsLetter) >= Math.Max(1, w.Text.Length / 2)) >= l.Words.Count * 0.7)
+                    || (l.Words.Count >= 7 && l.Words.Count(w => w.Text.Count(char.IsLetter) >= Math.Max(2, w.Text.Length / 2)) >= l.Words.Count * 0.7))
+                .ToList();
+            var gone = inside.Where(w => !kept.Any(l => (w.Left + w.Right) / 2 >= l.Left - 1 && (w.Left + w.Right) / 2 <= l.Words.Max(x => x.Right) + 1
+                && w.Center >= l.Bottom - 1 && w.Center <= l.Top + 1)).ToList();
+            return (gone.Count * 2 < inside.Count ? null : gone, kept);
+        }
+
+        // A figure's placeholder and its caption, the paragraph just under it (or just above it), become one: "[Figure 1: ...]". Figures
+        // side by side (parts A and B) are one placeholder; one without a caption stays "[Figure]".
+        // Placeholders that follow each other are one figure, which may go on over pages (one chart drawn over four pages under one
+        // caption). A caption joins it on its own page only (`pages` holds the page of each block): under its last placeholder, or
+        // above its first.
+        internal static void JoinFigureCaptions(List<string> blocks, List<int> pages)
+        {
+            void Remove(int at, int count) { blocks.RemoveRange(at, count); pages.RemoveRange(at, count); }
+            for (var i = 0; i < blocks.Count; i++)
+            {
+                if (blocks[i] != FigureMark) continue;
+                var end = i;
+                while (end + 1 < blocks.Count && blocks[end + 1] == FigureMark) end++;
+                if (end + 1 < blocks.Count && pages[end + 1] == pages[end] && FigureCaption.IsMatch(blocks[end + 1]))
+                {
+                    blocks[i] = "[" + blocks[end + 1] + "]";
+                    pages[i] = pages[end];
+                    Remove(i + 1, end + 1 - i);
+                }
+                else if (i > 0 && pages[i - 1] == pages[i] && FigureCaption.IsMatch(blocks[i - 1]))
+                {
+                    blocks[i - 1] = "[" + blocks[i - 1] + "]";
+                    Remove(i, end + 1 - i);
+                    i--;
+                }
+                else Remove(i + 1, end - i);
+            }
+        }
+
         // Rules drawn as one segment per column, side by side on the same line, are one rule.
         private static List<Rule> JoinRules(List<Rule> rules)
         {
@@ -1227,7 +1609,7 @@ namespace Typedown.WinUI.Services.Conversion
             return bands > 0 && tall * 3 < bands;
         }
 
-        private static RuledTable BuildRuledTable(List<WordBox> words, List<Rule> rules, Rule top, Rule bottom)
+        internal static RuledTable BuildRuledTable(List<WordBox> words, List<Rule> rules, Rule top, Rule bottom)
         {
             var inside = BetweenRules(words, top.Y + 0.5, bottom.Y - 0.5, top.Left, top.Right);
             if (inside.Count < 4) return null;
@@ -1236,7 +1618,8 @@ namespace Typedown.WinUI.Services.Conversion
             // Rules inside the table (not its own top and bottom): the one under the heading, short ones under spanning headings.
             var inner = rules.Where(r => r.Y < top.Y - 0.5 && r.Y > bottom.Y + 0.5 && r.Left >= top.Left - 3 && r.Right <= top.Right + 3).OrderByDescending(r => r.Y).ToList();
             var fullInner = inner.Where(r => r.Right - r.Left >= (top.Right - top.Left) * 0.85).ToList();
-            var headingEnd = fullInner.Count > 0 ? fullInner[0].Y : (double?)null;
+            // (the first rule with words above it: a table can start with two rules, its top and one just under it)
+            var headingEnd = fullInner.Where(r => inside.Any(w => w.Center >= r.Y)).Select(r => (double?)r.Y).FirstOrDefault();
             var shortRules = inner.Where(r => r.Right - r.Left < (top.Right - top.Left) * 0.85).ToList();
             // A rule under every row: each row is the band between two rules.
             if (fullInner.Count >= 3 && BandsAreRows(words, top, bottom, fullInner)) return BuildSeparatedTable(words, top, bottom, inner);
@@ -1312,14 +1695,55 @@ namespace Typedown.WinUI.Services.Conversion
             // The heading: the words above the rule under it.
             var headingWords = headingEnd == null ? new List<WordBox>() : inside.Where(w => w.Center >= headingEnd.Value).ToList();
             var bodyWords = headingEnd == null ? inside : inside.Where(w => w.Center < headingEnd.Value).ToList();
-            foreach (var row in GroupLines(headingWords.Select(Clone).ToList(), 0).OrderByDescending(l => l.Top))
+            var headingRows = GroupLines(headingWords.Select(Clone).ToList(), 0).OrderByDescending(l => l.Top).ToList();
+            for (var hr = 0; hr < headingRows.Count; hr++)
             {
+                var row = headingRows[hr];
                 var cells = new string[count];
                 var parts = Enumerable.Range(0, count).Select(_ => new List<string>()).ToList();
-                foreach (var phrase in Phrases(row.Words, row.Size)) parts[NearestColumn(phrase)].Add(phrase.Text);
-                for (var c = 0; c < count; c++) cells[c] = string.Join(" ", parts[c]);
+                // A heading over a group of columns without a rule under it ("ρ (%)" centred over "SSR" and "Lik."): a label in an
+                // upper row that stands at the middle of two to four neighbouring columns, each with a label of its own in the next row.
+                var phrases = Phrases(row.Words, row.Size);
                 // A heading over several columns has a short rule right under it that says which ones.
                 var under = shortRules.Where(r => r.Y < row.Bottom + 0.5 && r.Y > row.Bottom - row.Size * 2.5).OrderBy(r => r.Left).ToList();
+                if (hr + 1 < headingRows.Count && under.Count == 0)
+                {
+                    var below = Phrases(headingRows[hr + 1].Words, headingRows[hr + 1].Size).Select(NearestColumn).ToHashSet();
+                    var centres = Enumerable.Range(0, count).Select(c => dataLeft[c] <= dataRight[c] ? (dataLeft[c] + dataRight[c]) / 2 : double.NaN).ToArray();
+                    var narrow = phrases;
+                    phrases = Phrases(row.Words, row.Size * 2.5); // (words a space apart are one label: "ρ" and "(%)")
+                    var rest = new List<WordBox>();
+                    foreach (var phrase in phrases)
+                    {
+                        // (but two labels that each stand over a column of their own are two labels, however close)
+                        var pieces = narrow.Where(n => (n.Left + n.Right) / 2 >= phrase.Left && (n.Left + n.Right) / 2 <= phrase.Right).ToList();
+                        // (each centred over its own column, as a column's label is; "E[PI_s] ± std" over two columns is one label)
+                        double Spacing(int c) => Enumerable.Range(0, count).Where(o => o != c && !double.IsNaN(centres[o])).Select(o => Math.Abs(centres[o] - centres[c])).DefaultIfEmpty(double.MaxValue).Min();
+                        var over = pieces.Select(n => Enumerable.Range(0, count).Where(c => !double.IsNaN(centres[c])
+                            && Math.Abs((n.Left + n.Right) / 2 - centres[c]) < Spacing(c) * 0.25).DefaultIfEmpty(-1).First()).ToList();
+                        if (pieces.Count > 1 && over.All(c => c >= 0) && over.Distinct().Count() > 1) { rest.AddRange(pieces); continue; }
+                        var centre = (phrase.Left + phrase.Right) / 2;
+                        (int From, int To)? best = null;
+                        var bestMiss = double.MaxValue;
+                        for (var from = 0; from < count; from++)
+                            for (var to = from + 1; to < count && to <= from + 3; to++)
+                            {
+                                if (Enumerable.Range(from, to - from + 1).Any(c => double.IsNaN(centres[c]) || !below.Contains(c))) continue;
+                                var spacing = (centres[to] - centres[from]) / (to - from);
+                                var miss = Math.Abs(centre - (centres[from] + centres[to]) / 2);
+                                // at the middle of the group, and not simply over one of its columns
+                                if (miss > spacing * 0.25 || Enumerable.Range(from, to - from + 1).Any(c => Math.Abs(centre - centres[c]) < spacing * 0.3)) continue;
+                                // (the narrowest group that fits: four columns around two are centred on the same point)
+                                var score = miss + spacing * 0.1 * (to - from);
+                                if (score < bestMiss) { bestMiss = score; best = (from, to); }
+                            }
+                        if (best != null) spans.Add((best.Value.From, best.Value.To, phrase.Text));
+                        else rest.Add(phrase);
+                    }
+                    phrases = rest;
+                }
+                foreach (var phrase in phrases) parts[NearestColumn(phrase)].Add(phrase.Text);
+                for (var c = 0; c < count; c++) cells[c] = string.Join(" ", parts[c]);
                 if (under.Count > 0)
                 {
                     var rest = new List<WordBox>(row.Words);
@@ -1680,6 +2104,82 @@ namespace Typedown.WinUI.Services.Conversion
         }
 
         // A line split into cells where the space between words is much wider than a normal space.
+        // --- The authors on a paper's first page ---
+
+        private static readonly Regex FrontMatterEnd = new(@"^(\d+\.?\s+)?(Abstract|Keywords|Introduction|Resumen|Introducción|Résumé|Introduction|Resumo|Introdução|Streszczenie|Wstęp)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // An author block set in columns (each author's name, e-mail and affiliation stacked under each other, two or three authors side
+        // by side, as ACM and IEEE papers do): read line by line it mixes the authors ("### Name Name Name", then their e-mails, then
+        // their affiliations, or small tables). The cells of the lines are grouped into columns by their centres; in each column an
+        // author starts at a bold cell (the name), or, when nothing is bold, at the cell right above an e-mail; each author becomes one
+        // item: "Name, e-mail, affiliation", in Markdown. Null when the lines are not such a block (no e-mail stacked under a name).
+        internal static List<string> AuthorCards(List<Line> run)
+        {
+            var cells = new List<(double Left, double Right, double Top, bool Bold, string Text, string Markdown)>();
+            foreach (var line in run)
+            {
+                var gapLimit = Math.Max(10, line.Size * 1.8);
+                var current = new List<WordBox> { line.Words[0] };
+                void Add() => cells.Add((current.Min(w => w.Left), current.Max(w => w.Right), line.Top,
+                    current.Sum(w => w.Bold ? w.Text.Length : 0) * 2 > current.Sum(w => w.Text.Length), string.Join(" ", current.Select(w => w.Text)), CardMarkdown(current)));
+                for (var i = 1; i < line.Words.Count; i++)
+                {
+                    if (line.Words[i].Left - line.Words[i - 1].Right > gapLimit) { Add(); current = new List<WordBox>(); }
+                    current.Add(line.Words[i]);
+                }
+                Add();
+            }
+            if (!cells.Any(c => c.Text.Contains('@'))) return null;
+            // columns: cells whose centres are within 30 points of each other
+            var columns = new List<List<(double Left, double Right, double Top, bool Bold, string Text, string Markdown)>>();
+            foreach (var cell in cells.OrderBy(c => (c.Left + c.Right) / 2))
+            {
+                var centre = (cell.Left + cell.Right) / 2;
+                var column = columns.FirstOrDefault(col => Math.Abs(col.Average(c => (c.Left + c.Right) / 2) - centre) < 30);
+                if (column == null) columns.Add(column = new());
+                column.Add(cell);
+            }
+            var cards = new List<(double Top, double Left, List<(string Text, string Markdown)> Parts)>();
+            foreach (var column in columns)
+            {
+                var stack = column.OrderByDescending(c => c.Top).ToList();
+                var anyBold = stack.Any(c => c.Bold);
+                // (one e-mail in the column: one author, whatever the order of name, affiliation and e-mail)
+                var oneAuthor = stack.Count(c => c.Text.Contains('@')) <= 1;
+                List<(string Text, string Markdown)> card = null;
+                for (var k = 0; k < stack.Count; k++)
+                {
+                    var starts = anyBold ? stack[k].Bold && (k == 0 || !stack[k - 1].Bold)
+                        : oneAuthor ? k == 0 : k + 1 < stack.Count && stack[k + 1].Text.Contains('@') && !stack[k].Text.Contains('@');
+                    if (card == null || starts)
+                    {
+                        card = new List<(string Text, string Markdown)>();
+                        cards.Add((stack[k].Top, stack[k].Left, card));
+                    }
+                    card.Add((stack[k].Text, stack[k].Markdown));
+                }
+            }
+            // every author has a name and at least an e-mail or an affiliation, and the e-mails are under names, not beside them
+            if (cards.Count == 0 || cards.Any(c => c.Parts.Count < 2) || !cards.Any(c => c.Parts.Skip(1).Any(p => p.Text.Contains('@')))) return null;
+            return cards.OrderByDescending(c => Math.Round(c.Top)).ThenBy(c => c.Left).Select(c => string.Join(", ", c.Parts.Select(p => p.Markdown))).ToList();
+        }
+
+        // A part of an author's card as Markdown: its words escaped, the ones that carry a link (an affiliation's web page) as the link.
+        private static string CardMarkdown(List<WordBox> words)
+        {
+            var parts = new List<string>();
+            string link = null;
+            for (var i = 0; i < words.Count;)
+            {
+                var uri = words[i].Uri;
+                if (uri == null) { link = null; parts.Add(Plain(words[i++].Text)); continue; }
+                var run = new List<WordBox>();
+                while (i < words.Count && words[i].Uri == uri) run.Add(words[i++]);
+                parts.Add(LinkMarkup(run, uri, ref link));
+            }
+            return string.Join(" ", parts);
+        }
+
         private static List<(double Left, string Text)> Cells(Line line)
         {
             var cells = new List<(double Left, string Text)>();
