@@ -1041,9 +1041,9 @@ namespace Typedown.WinUI.Services.Conversion
                 // their own)
                 var goesOn = last != null && attached.TryGetValue(last, out var prior) && prior.Dir == Math.Sign(offset);
                 if (goesOn && (word.Text.Length > 3 || attached[last].Script.Length > 3)) { result.Add(word); continue; }
-                // (and raised or lowered from the word it follows too: small letters on that word's own baseline are not its script)
+                // (and raised or lowered from the word it follows too, by its own size: small letters on that word's baseline are not its script)
                 if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
-                    && Math.Abs(offset) < lineSize * 0.6 && Math.Sign(word.Baseline - last.Baseline) == Math.Sign(offset) && Math.Abs(word.Baseline - last.Baseline) > lineSize * 0.12 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
+                    && Math.Abs(offset) < lineSize * 0.6 && Math.Sign(word.Baseline - last.Baseline) == Math.Sign(offset) && Math.Abs(word.Baseline - last.Baseline) > last.Size * 0.12 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
                 {
                     var math = last.IsMath; // (by the word it follows, not by the raised sign)
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
