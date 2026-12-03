@@ -2,6 +2,14 @@
 
 Najważniejsze zmiany, od najnowszych do najstarszych. Każda funkcja ma własny temat w tym menu; ta strona tylko mówi, gdzie szukać.
 
+## Wersja 2.13: bezpieczniej z notatkami i plikami od innych
+
+- **Obrazy z internetu** w notatce czekają na Twoją decyzję: pasek nad notatką proponuje **Wczytaj obrazy** (ta notatka) lub **Zawsze wczytuj**, bo ich wczytanie informuje ich stronę, że notatkę otwarto. *Ustawienia* > **Obrazy z internetu**: Pytaj (domyślnie), Zawsze wczytuj lub Nigdy nie wczytuj. Zobacz *Pierwsze kroki z Caret*.
+- Notatka ani plik XML nie mogą już sprawić, że Windows połączy się z innym komputerem (obraz, link lub schemat w udziale sieciowym, który wskazują), a edytor zostaje na stronie Caret: przycisk w HTML notatki nie przeniesie go na stronę internetową.
+- Link w notatce nie otwiera już starych formatów Office .doc, .xls i .ppt, które mogą zawierać makra: plik jest pokazywany w Eksploratorze plików.
+- Naprawiono: notatka z obrazem w HTML mogła otworzyć się pusta. Obraz z Twojego komputera w HTML notatki jest teraz widoczny.
+- **Dodaj komentarz** przy ukrytych znacznikach recenzji pyta, czy je pokazać, a potem czeka, aż edytor je narysuje (najwyżej dwie sekundy), zamiast stałej krótkiej przerwy, więc wolny komputer nie gubi już zaznaczenia.
+
 ## Wersja 2.12: faktury z e-maili, lista organu podatkowego, pieczęcie CFDI
 
 - *Faktury w jednej tabeli* czytają też archiwa ZIP i zapisane e-maile (.eml, .msg) z folderu oraz to, co jest w nich (ZIP załączony do e-maila, przekazany e-mail): każda faktura to wiersz, kolumna File mówi, skąd pochodzi (`mail.eml › faktura.xml`), a ten sam załącznik powtórzony w wątku jest liczony raz. Nic nie jest rozpakowywane na dysk.

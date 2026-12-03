@@ -66,12 +66,12 @@ Spokojny, natywny edytor Markdown
 Caret jest bezpłatny i ma otwarty kod źródłowy (MIT); korzysta z projektu Typedown, edytora Muya z programu MarkText i pakietu Open XML SDK firmy Microsoft.
 
 ## Co nowego w tej wersji (≤ 1 500)
-Caret 2.12: faktury z e-maili, porównane z listą organu podatkowego
-• Faktury w jednej tabeli czytają też archiwa ZIP i zapisane e-maile (.eml, .msg): każda faktura w nich to wiersz, a kolumna File mówi, skąd pochodzi.
-• Porównanie z listą organu podatkowego: metadane SAT, lista DIAN, Registro de Compras y Ventas SII lub dowolna lista kodów. Tabela mówi, które faktury nie mają pliku XML, które zostały anulowane lub odrzucone (poza sumami) i których plików XML nie ma na liście.
-• Meksyk: każda faktura PPD mówi, czy brakuje jej uzupełnień płatności, czy jest opłacona częściowo (z saldem), czy w całości.
-• Meksyk: pieczęć CFDI 4.0 lub 3.3 jest sprawdzana na Twoim komputerze według reguł SAT; kolumna Signature w tabeli.
-• Nieudany zapis jest teraz zgłaszany, z przyczyną, a Caret mówi, gdzie na niego zezwolić, gdy blokuje go kontrolowany dostęp do folderów Windows.
+Caret 2.13: bezpieczniej z notatkami i plikami od innych
+• Obrazy z internetu w notatce nie są wczytywane, dopóki o tym nie zdecydujesz: ich wczytanie zdradziłoby nadawcy, kiedy ją otworzyłeś. Ustawienia > Obrazy z internetu: Pytaj, Zawsze wczytuj lub Nigdy nie wczytuj.
+• Notatka ani plik XML nie mogą już sprawić, że Windows połączy się z innym komputerem, a przycisk w HTML notatki nie może już przenieść edytora na stronę internetową.
+• Linki w notatce nie otwierają już starych plików Office, które mogą zawierać makra (.doc, .xls, .ppt).
+• Naprawiono: notatka z obrazem w HTML mogła otworzyć się pusta.
+• Dodaj komentarz przy ukrytych znacznikach czeka na edytor (najwyżej dwie sekundy), więc wolny komputer zachowuje zaznaczenie.
 • Nic nie opuszcza Twojego komputera. Bez AI.
 • Nadal: faktury z Kolumbii, Meksyku, Brazylii, Peru i Chile, edycja XML, śledzenie zmian, znaczniki przemówienia, pięć języków.
 

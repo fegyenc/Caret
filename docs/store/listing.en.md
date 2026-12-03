@@ -66,12 +66,12 @@ A calm, native Markdown editor
 Caret is free and open source (MIT) and builds on Typedown, MarkText's Muya editor and Microsoft's Open XML SDK.
 
 ## What's new in this version (≤ 1,500)
-Caret 2.12: invoices from e-mail, checked against the tax authority's list
-• Invoices to one table reads ZIP archives and saved e-mails (.eml, .msg) too: every invoice inside is a row, and the File column says where it came from.
-• Compare with the tax authority's list: the SAT's metadata, the DIAN's export, Chile's Registro de Compras y Ventas or any list of codes. It says which invoices have no XML, which were cancelled or rejected (left out of the totals) and which XML files are not in the list.
-• Mexico: each PPD invoice says whether its payment complements are missing, paid in part (with the balance) or paid.
-• Mexico: the seal of a CFDI 4.0 or 3.3 is checked on your PC with the SAT's own rules; a Signature column in the table.
-• A save that fails now says so, with the reason, and says where to allow Caret when Windows' Controlled folder access blocks it.
+Caret 2.13: safer with notes and files from others
+• Pictures from the internet in a note are not loaded until you say so: loading them would tell the sender when you opened it. Settings > Pictures from the internet: Ask, Always load or Never load.
+• A note or an XML file can no longer make Windows connect to another computer, and a button in a note's HTML can no longer send the editor to a website.
+• Links in a note no longer open old Office files that can carry macros (.doc, .xls, .ppt).
+• Fixed: a note with a picture in its HTML could open blank.
+• Add comment with the review marks hidden waits for the editor (up to two seconds), so a slow PC keeps your selection.
 • Nothing leaves your PC. No AI.
 • Still here: invoices of Colombia, Mexico, Brazil, Peru and Chile, XML editing, track changes, speech marks, five languages.
 
