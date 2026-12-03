@@ -78,15 +78,16 @@ namespace Caret.ConverterTests
     }
 
     // A test that needs this PC's own admin share (\\127.0.0.1\C$): it is skipped, and says why, when the share cannot be read here. The
-    // check reads this test assembly through the share once (a connection to this PC only).
+    // check looks once, through the share, at the temp folder the tests put their picture in (TestPaths.NewTempFolder: its drive is the
+    // share the tests use), a connection to this PC only.
     public sealed class AdminShareFactAttribute : FactAttribute
     {
         private static readonly Lazy<bool> Readable = new(() =>
         {
             try
             {
-                var own = Path.GetFullPath(typeof(AdminShareFactAttribute).Assembly.Location);
-                return own.Length > 3 && own[1] == ':' && File.Exists(@"\\127.0.0.1\" + own[0] + "$" + own.Substring(2));
+                var temp = Path.GetFullPath(Path.GetTempPath());
+                return temp.Length > 3 && temp[1] == ':' && Directory.Exists(@"\\127.0.0.1\" + temp[0] + "$" + temp.Substring(2));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
