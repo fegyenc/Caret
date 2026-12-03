@@ -2240,7 +2240,8 @@ namespace Typedown.WinUI.Services.Conversion
         private static bool IsFootnoteLike(Line line, double bodySize) =>
             line.RelY >= 0 && line.RelY <= 0.35 && line.Size <= bodySize * 0.9 && StartsWithMark(line);
 
-        // The lines of the notes at the bottom of the pages: each one that starts with a mark and the lines that go on under it.
+        // The lines of the notes at the bottom of the pages: each one that starts with a mark and the lines that go on right under it,
+        // at the note's own line spacing (a small footer a little further down is the page's, and may still be a repeated one).
         private static HashSet<Line> FootnoteLines(List<Line> lines, double bodySize)
         {
             var notes = new HashSet<Line>();
@@ -2248,7 +2249,8 @@ namespace Typedown.WinUI.Services.Conversion
             {
                 if (lines[k].TableMarkdown != null || !IsFootnoteLike(lines[k], bodySize)) continue;
                 notes.Add(lines[k]);
-                while (k + 1 < lines.Count && IsFootnoteMore(lines[k], lines[k + 1], bodySize)) notes.Add(lines[++k]);
+                while (k + 1 < lines.Count && IsFootnoteMore(lines[k], lines[k + 1], bodySize) && lines[k].Bottom - lines[k + 1].Top < lines[k + 1].Size * 0.9)
+                    notes.Add(lines[++k]);
             }
             return notes;
         }
