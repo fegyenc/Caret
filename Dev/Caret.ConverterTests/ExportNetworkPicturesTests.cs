@@ -87,7 +87,7 @@ namespace Caret.ConverterTests
             try
             {
                 var temp = Path.GetFullPath(Path.GetTempPath());
-                return temp.Length > 3 && temp[1] == ':' && Directory.Exists(@"\\127.0.0.1\" + temp[0] + "$" + temp.Substring(2));
+                return temp.Length >= 3 && temp[1] == ':' && Directory.Exists(@"\\127.0.0.1\" + temp[0] + "$" + temp.Substring(2));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
