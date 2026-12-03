@@ -676,11 +676,11 @@ namespace Typedown.WinUI.Services.Conversion
         // An index (script -1) or an exponent (+1) as linear text: "_s", "^xy", in braces when more of the word follows ("x_{ij}k").
         // A raised footnote mark (digits or ∗ † ‡ § ¶: "denoted r.4", "authors∗") stays as it is; anything else raised (letters, ⊥, ′,
         // °, −) is an exponent, and so are raised digits after a maths letter or a short whole number (10^6, which "106" would misread;
-        // after a decimal, a version or a year, "2.1" then 19, they are a mark).
+        // after a decimal, a version or a year, "2.1" then 19, or a name with a number, "Model2" then 1, they are a mark).
         private static string ScriptText(int script, string text, bool math, bool more, string before)
         {
             var markText = Regex.IsMatch(text, @"^[\d∗*†‡§¶,]+$");
-            var powerOfNumber = Regex.IsMatch(before, @"(^|[^\d.,])\d{1,3}$") && Regex.IsMatch(text, @"^[\d.,]+$");
+            var powerOfNumber = Regex.IsMatch(before, @"(^|[^\p{L}\d.,_])\d{1,3}$") && Regex.IsMatch(text, @"^[\d.,]+$");
             var mark = markText && ((!math && !powerOfNumber) || Regex.IsMatch(before, @"[.,;:!?)\]”""’]$"));
             var marker = script < 0 ? "_" : script > 0 && !mark ? "^" : "";
             if (marker.Length == 0) return text;
