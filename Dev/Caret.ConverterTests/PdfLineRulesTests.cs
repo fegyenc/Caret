@@ -65,7 +65,7 @@ namespace Caret.ConverterTests
             var lines = new List<Line>();
             for (var page = 1; page <= 3; page++) lines.AddRange(new[] { Note(page, page.ToString(), "See", "Appendix", "A."), More(page), Footer(page) });
             var repeated = PdfConverter.RepeatedEdgeText(lines, 3, 10);
-            Assert.Single(repeated); // the footer only
+            Assert.Equal("made-up journal", Assert.Single(repeated).Item1); // the footer only, not a line of the notes
         }
 
         [Fact]
