@@ -1487,26 +1487,30 @@ namespace Typedown.WinUI.Services.Conversion
 
         // A figure's placeholder and its caption, the paragraph just under it (or just above it), become one: "[Figure 1: ...]". Figures
         // side by side (parts A and B) are one placeholder; one without a caption stays "[Figure]".
-        // A caption joins a placeholder of its own page only (`pages` holds the page of each block).
+        // Placeholders that follow each other are one figure, which may go on over pages (one chart drawn over four pages under one
+        // caption). A caption joins it on its own page only (`pages` holds the page of each block): under its last placeholder, or
+        // above its first.
         internal static void JoinFigureCaptions(List<string> blocks, List<int> pages)
         {
-            void Remove(int i) { blocks.RemoveAt(i); pages.RemoveAt(i); }
-            for (var i = blocks.Count - 1; i > 0; i--)
-                if (blocks[i] == FigureMark && blocks[i - 1] == FigureMark) Remove(i - 1); // (a figure that goes on over pages: the last place counts)
+            void Remove(int at, int count) { blocks.RemoveRange(at, count); pages.RemoveRange(at, count); }
             for (var i = 0; i < blocks.Count; i++)
             {
                 if (blocks[i] != FigureMark) continue;
-                if (i + 1 < blocks.Count && pages[i + 1] == pages[i] && FigureCaption.IsMatch(blocks[i + 1]))
+                var end = i;
+                while (end + 1 < blocks.Count && blocks[end + 1] == FigureMark) end++;
+                if (end + 1 < blocks.Count && pages[end + 1] == pages[end] && FigureCaption.IsMatch(blocks[end + 1]))
                 {
-                    blocks[i] = "[" + blocks[i + 1] + "]";
-                    Remove(i + 1);
+                    blocks[i] = "[" + blocks[end + 1] + "]";
+                    pages[i] = pages[end];
+                    Remove(i + 1, end + 1 - i);
                 }
                 else if (i > 0 && pages[i - 1] == pages[i] && FigureCaption.IsMatch(blocks[i - 1]))
                 {
                     blocks[i - 1] = "[" + blocks[i - 1] + "]";
-                    Remove(i);
+                    Remove(i, end + 1 - i);
                     i--;
                 }
+                else Remove(i + 1, end - i);
             }
         }
 

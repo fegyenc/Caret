@@ -171,6 +171,22 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_figure_that_goes_on_over_a_page_is_one_placeholder_with_its_caption_above_or_under_it()
+        {
+            // the caption above the figure on page 2, the figure going on at the top of page 3
+            var blocks = new List<string> { "Figure 2: Chart.", "[Figure]", "[Figure]", "After it." };
+            var pages = new List<int> { 2, 2, 3, 3 };
+            PdfConverter.JoinFigureCaptions(blocks, pages);
+            Assert.Equal(new[] { "[Figure 2: Chart.]", "After it." }, blocks);
+            // the caption under the figure's last part, on the last of its pages
+            blocks = new List<string> { "Before it.", "[Figure]", "[Figure]", "[Figure]", "Figure 3: A long chart." };
+            pages = new List<int> { 4, 4, 5, 6, 6 };
+            PdfConverter.JoinFigureCaptions(blocks, pages);
+            Assert.Equal(new[] { "Before it.", "[Figure 3: A long chart.]" }, blocks);
+            Assert.Equal(new[] { 4, 6 }, pages);
+        }
+
+        [Fact]
         public void A_short_sentence_and_a_lettered_caption_inside_a_chart_stay()
         {
             var words = new List<WordBox>();
