@@ -58,9 +58,11 @@ namespace Caret.ConverterTests
                 Page = page, RelY = 0.1,
                 Words = new[] { Word(mark, 56, 60, 6, 92) }.Concat(text.Select((t, n) => Word(t, 62 + n * 30, 90 + n * 30, 8, 90))).ToList(),
             };
+            // the note's second line, with no mark of its own, is the same on every page too
+            Line More(int page) => new() { Page = page, RelY = 0.09, Words = { Word("Appendix", 56, 90, 8, 80), Word("B", 93, 98, 8, 80), Word("too.", 101, 115, 8, 80) } };
             Line Footer(int page) => new() { Page = page, RelY = 0.03, Words = { Word("Made-up", 56, 90, 8, 30), Word("Journal", 93, 125, 8, 30) } };
             var lines = new List<Line>();
-            for (var page = 1; page <= 3; page++) lines.AddRange(new[] { Note(page, page.ToString(), "See", "Appendix", "A."), Footer(page) });
+            for (var page = 1; page <= 3; page++) lines.AddRange(new[] { Note(page, page.ToString(), "See", "Appendix", "A."), More(page), Footer(page) });
             var repeated = PdfConverter.RepeatedEdgeText(lines, 3, 10);
             Assert.Single(repeated); // the footer only
         }
