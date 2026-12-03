@@ -71,9 +71,26 @@ namespace Caret.ConverterTests
             p.Text(1, 12, 150, 770, "Quiet Things");
             p.Text(1, 12, 100, 740, "Ann Doe").Text(1, 12, 260, 740, "Bob Roe");
             p.Text(1, Body, 84, 726, "ann@example.org").Text(1, Body, 244, 726, "bob@example.org");
-            p.Text(2, 12, Left, 694, "Abstract");
+            Abstract(p, 694);
+            return Write(new List<Page> { p });
+        }
+
+        // A one-page note whose one author's name is set in the title's size, right under it, over the author's e-mail.
+        public static byte[] BuildNameUnderTitle()
+        {
+            var p = new Page();
+            p.Text(1, 12, 150, 770, "Quiet Things");
+            p.Text(1, 12, 163, 755, "Ann Doe");
+            p.Text(1, Body, 146, 742, "ann@example.org");
+            Abstract(p, 710);
+            return Write(new List<Page> { p });
+        }
+
+        private static void Abstract(Page p, double top)
+        {
+            p.Text(2, 12, Left, top, "Abstract");
             // (lines of different words: the same words on every line would line their spaces up into a gutter down the page)
-            var y = 678.0;
+            var y = top - 16;
             foreach (var line in new[]
             {
                 "We count quiet things where nobody else looks for them,",
@@ -87,7 +104,6 @@ namespace Caret.ConverterTests
                 p.Text(1, Body, Left, y, line);
                 y -= Step;
             }
-            return Write(new List<Page> { p });
         }
 
         // A one-page note whose title is set only a little larger than its text and not in bold, centred over its one author.

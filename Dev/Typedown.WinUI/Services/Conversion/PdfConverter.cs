@@ -181,12 +181,14 @@ namespace Typedown.WinUI.Services.Conversion
             if (frontMatterEnd < 0) frontMatterEnd = lines.Count;
             // (the title, never an author's line even when set only a little larger than the names: the first lines of the front matter in
             // its largest type, when that is larger than the text, each one block of words without an e-mail, set right under each other.
-            // A gap ends it: names in the same size further down, or side by side in columns, are the authors')
+            // A gap ends it: names in the same size further down, or side by side in columns, are the authors'; so is a line with an e-mail
+            // right under it, a name however close it stands)
             var titleSize = lines.Take(frontMatterEnd).Where(l => l.TableMarkdown == null).Select(l => l.Size).DefaultIfEmpty(0).Max();
             var titleLines = new HashSet<Line>();
             if (titleSize > bodySize * 1.1)
                 for (var t = lines.FindIndex(0, frontMatterEnd, l => l.TableMarkdown == null && l.Size >= titleSize - 0.25);
-                     t >= 0 && t < frontMatterEnd && lines[t].TableMarkdown == null && lines[t].Size >= titleSize - 0.25 && Cells(lines[t]).Count == 1 && !lines[t].Text.Contains('@'); t++)
+                     t >= 0 && t < frontMatterEnd && lines[t].TableMarkdown == null && lines[t].Size >= titleSize - 0.25 && Cells(lines[t]).Count == 1 && !lines[t].Text.Contains('@')
+                     && !(t + 1 < lines.Count && lines[t + 1].TableMarkdown == null && lines[t + 1].Text.Contains('@')); t++)
                 {
                     titleLines.Add(lines[t]);
                     if (t + 1 < frontMatterEnd && lines[t].Bottom - lines[t + 1].Top > lines[t].Size * 0.6) break;
