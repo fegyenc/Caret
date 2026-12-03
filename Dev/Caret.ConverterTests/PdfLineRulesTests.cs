@@ -125,6 +125,15 @@ namespace Caret.ConverterTests
             });
             Assert.Equal(2, lines.Count);
             Assert.Equal("as x → 0.", lines[1].Text);
+
+            // nor when the formula's letters are larger than the text, so that the prose is small beside them
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("s", 80, 87, 12, 100)), Word("=", 90, 97, 12, 100), Word("∑", 100, 114, 16, 97), M(Word("y", 118, 125, 12, 100)), Word("(1)", 300, 314, 12, 100)),
+                Row(Word("as", 60, 70, 10, 86), M(Word("x", 73, 79, 10, 86)), Word("→", 82, 92, 10, 86), Word("0.", 95, 103, 10, 86)),
+            });
+            Assert.Equal(2, lines.Count);
+            Assert.Equal("as x → 0.", lines[1].Text);
         }
 
         [Fact]

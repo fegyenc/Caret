@@ -1126,6 +1126,7 @@ namespace Typedown.WinUI.Services.Conversion
                 // (the size of the formula's letters, without a tall sum sign)
                 var letterSize = mainWords.Where(w => !IsBigSign(w)).Select(w => w.Size).DefaultIfEmpty(size).Max();
                 var baseline = LineBaseline(main);
+                var operators = mainWords.Where(IsBigOperator).ToList();
                 var body = mainWords.Where(w => !EquationNumber.IsMatch(w.Text)).ToList();
                 if (body.Count == 0) continue;
                 var (left, right) = (body.Min(w => w.Left) - size * 2, body.Max(w => w.Right) + size * 2);
@@ -1134,8 +1135,10 @@ namespace Typedown.WinUI.Services.Conversion
                     n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
                     && n.Words.Min(w => w.Left) >= left && n.Words.Max(w => w.Right) <= right
                     && !IsNumberedEquation(n.Words) // (the next numbered formula is a formula of its own)
-                    // (not the last line of a sentence: a part that ends in a full stop is set small, as limits and scripts are)
-                    && (!Regex.IsMatch(n.Text, @"(?<!\.\.)[.!?]$") || n.Words.All(w => w.Size < letterSize * 0.85))
+                    // (not the last line of a sentence: a part that ends in a full stop is the limit of a big operator, set small right
+                    // under or over it; small type alone is no proof when the formula's letters are large)
+                    && (!Regex.IsMatch(n.Text, @"(?<!\.\.)[.!?]$") || n.Words.All(w => w.Size < letterSize * 0.85
+                        && operators.Any(op => (w.Left + w.Right) / 2 >= op.Left - size && (w.Left + w.Right) / 2 <= op.Right + size)))
                     && (n.Words.Count(w => w.IsMath || !w.Text.Any(char.IsLetter) || w.Size < size * 0.85) * 2 >= n.Words.Count
                         || (n.Words.Count <= 3 && n.Words.All(w => w.Text.Length <= 4)));
                 var parts = new List<Line>();
