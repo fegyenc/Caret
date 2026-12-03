@@ -373,6 +373,7 @@ namespace Typedown.WinUI.Services.Conversion
             }
             Flush();
             WriteFootnotes(int.MaxValue);
+            JoinFigureCaptions(blocks);
 
             var sb = new StringBuilder();
             for (var i = 0; i < blocks.Count; i++)
@@ -582,6 +583,27 @@ namespace Typedown.WinUI.Services.Conversion
                 foreach (var word in table.Words) words.Remove(word);
                 tableLines.Add(table.Line);
             }
+            // Then figures: the words of a drawn one (axis labels, a legend, the boxes of a diagram) leave the text too, and a placeholder
+            // that the caption is joined to takes their place. Words over a picture stay: a picture holds no text of the PDF's, so what is
+            // written over it was put there to be read (a title on a photograph).
+            foreach (var (left, bottom, right, top, picture) in FindFigures(page, words, tableLines))
+            {
+                var box = new WordBox { Text = "", Left = left, Right = right, Top = top, Bottom = bottom, Size = 0 };
+                if (!picture)
+                {
+                    var (gone, kept) = FigureWords(words, left, bottom, right, top);
+                    if (gone == null) continue; // a panel of text in a decorated box
+                    foreach (var word in gone) words.Remove(word);
+                    // (the placeholder covers the figure's own words, and starts under a title kept above them)
+                    if (gone.Count > 0)
+                    {
+                        var (goneTop, goneBottom) = (gone.Max(w => w.Top), gone.Min(w => w.Bottom));
+                        var above = kept.Where(l => l.Bottom > (goneTop + goneBottom) / 2).Select(l => l.Bottom - 0.5).DefaultIfEmpty(goneTop).Min();
+                        box = new WordBox { Text = "", Left = gone.Min(w => w.Left), Right = gone.Max(w => w.Right), Top = Math.Max(Math.Min(goneTop, above), goneBottom), Bottom = goneBottom, Size = 0 };
+                    }
+                }
+                tableLines.Add(new Line { TableMarkdown = FigureMark, Words = { box } });
+            }
             return PageLines(words, tableLines, page.Number, page.Width, page.Height).ToList();
         }
 
@@ -770,8 +792,15 @@ namespace Typedown.WinUI.Services.Conversion
                 var lines = BlockLines(block.Where(w => !tables.ContainsKey(w)).ToList(), pageNumber, width, height);
                 var blockTables = block.Where(w => tables.ContainsKey(w)).Select(w => tables[w]).ToList();
                 if (blockTables.Count == 0) { ordered.AddRange(lines); continue; }
-                // Tables sit among the block's lines where they are on the page.
-                var merged = lines.Concat(blockTables).OrderByDescending(l => l.Top).ToList();
+                // Tables sit among the block's lines where they are on the page. A figure never stands between lines that run beside or
+                // across it (a chart to the right of a slide's title and text, decorations behind a contents list): a figure beside the
+                // text comes after the block's text, one across lines comes after the lowest of them.
+                bool Across(Line t, Line l) => l.Top > t.Bottom && l.Bottom < t.Top;
+                bool Beside(Line t) => t.TableMarkdown == FigureMark && lines.Any(l => Across(t, l))
+                    && !lines.Any(l => Across(t, l) && l.Left < t.Words[0].Right && l.Words.Max(w => w.Right) > t.Words[0].Left);
+                double Place(Line l) => l.TableMarkdown != FigureMark || !lines.Any(x => Across(l, x)) ? l.Top : lines.Where(x => Across(l, x)).Min(x => x.Bottom) - 0.01;
+                var merged = lines.Concat(blockTables.Where(t => !Beside(t))).OrderByDescending(Place).ToList();
+                merged.AddRange(blockTables.Where(Beside));
                 ordered.AddRange(merged);
             }
             ordered.AddRange(edgeLines.Where(l => l.Top <= height * 0.5));
@@ -1100,6 +1129,161 @@ namespace Typedown.WinUI.Services.Conversion
             // A word belongs to one table only.
             var taken = new HashSet<WordBox>();
             return found.Where(t => t.Words.All(w => taken.Add(w))).ToList();
+        }
+
+        // --- Figures ---
+
+        // The placeholder of a figure; its caption is joined to it ("[Figure 2: Comparison of ...]", JoinFigureCaptions).
+        private const string FigureMark = "[Figure]";
+        private static readonly Regex FigureCaption = new(@"^(Figure|Fig\.|Abbildung|Figura|Rysunek|Ilustración)\s*\d+[a-z]?\s*[:.]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // A figure (a chart, a diagram, a photograph): an embedded picture, or a cluster of drawn shapes that are more than straight
+        // rules (bars, curves, boxes, arrows), at least six of them, each within 16 points of another (the bars of a chart); then it
+        // takes in the rules that touch it (its axes), so the numbers beside an axis are near it. Not a figure: shapes that mostly lie under words (shaded table rows, a highlighted box), a frame around running
+        // text, or what overlaps a table found by its rules.
+        private static List<(double Left, double Bottom, double Right, double Top, bool Picture)> FindFigures(Page page, List<WordBox> words, List<Line> tables)
+        {
+            var result = new List<(double, double, double, double, bool)>();
+            var shapes = new List<(double L, double B, double R, double T, bool Picture)>();
+            var rules = new List<(double L, double B, double R, double T)>();
+            try
+            {
+                foreach (var image in page.GetImages())
+                {
+                    // (a picture as large as half the page is a background)
+                    var b = image.Bounds;
+                    if (b.Width >= 40 && b.Height >= 30 && b.Width * b.Height <= page.Width * page.Height * 0.5) shapes.Add((b.Left, b.Bottom, b.Right, b.Top, true));
+                }
+                if (page.Paths.Count <= 20000)
+                    foreach (var path in page.Paths)
+                    {
+                        var box = path.GetBoundingRectangle();
+                        if (box == null) continue;
+                        var r = box.Value;
+                        // a straight rule is a table's, a separator or an axis; a shape as large as half the page is a background or a frame
+                        if (r.Height < 1.6 || r.Width < 1.6)
+                        {
+                            if (r.Width < page.Width * 0.6 && r.Height < page.Height * 0.6) rules.Add((r.Left, r.Bottom, r.Right, r.Top));
+                            continue;
+                        }
+                        if (r.Width * r.Height > page.Width * page.Height * 0.5) continue;
+                        shapes.Add((r.Left, r.Bottom, r.Right, r.Top, false));
+                    }
+            }
+            catch
+            {
+                return result; // damaged drawing instructions: the text is still worth having
+            }
+            if (shapes.Count == 0) return result;
+
+            // shapes within 16 points of each other make one region
+            var regions = new List<(double L, double B, double R, double T, int Count, bool Picture)>();
+            foreach (var s in shapes)
+            {
+                var region = (s.L, s.B, s.R, s.T, Count: 1, s.Picture);
+                for (var i = regions.Count - 1; i >= 0; i--)
+                {
+                    var o = regions[i];
+                    if (o.Picture != region.Picture) continue;
+                    if (o.L - 16 > region.R || region.L - 16 > o.R || o.B - 16 > region.T || region.B - 16 > o.T) continue;
+                    region = (Math.Min(o.L, region.L), Math.Min(o.B, region.B), Math.Max(o.R, region.R), Math.Max(o.T, region.T), o.Count + region.Count, o.Picture || region.Picture);
+                    regions.RemoveAt(i);
+                }
+                regions.Add(region);
+            }
+            // (a region that grew may now touch one made before it)
+            for (var merged = true; merged;)
+            {
+                merged = false;
+                for (var i = 0; i < regions.Count && !merged; i++)
+                    for (var j = i + 1; j < regions.Count && !merged; j++)
+                    {
+                        var (a, b) = (regions[i], regions[j]);
+                        if (a.Picture != b.Picture) continue;
+                        if (a.L - 16 > b.R || b.L - 16 > a.R || a.B - 16 > b.T || b.B - 16 > a.T) continue;
+                        regions[i] = (Math.Min(a.L, b.L), Math.Min(a.B, b.B), Math.Max(a.R, b.R), Math.Max(a.T, b.T), a.Count + b.Count, a.Picture || b.Picture);
+                        regions.RemoveAt(j);
+                        merged = true;
+                    }
+            }
+
+            foreach (var found in regions)
+            {
+                var g = found;
+                if (!g.Picture && (g.Count < 6 || g.R - g.L < 60 || g.T - g.B < 40)) continue;
+                // the axes: rules that touch the figure, and the rules that touch those
+                for (var grew = !g.Picture; grew;)
+                {
+                    grew = false;
+                    foreach (var (l, b, r, t) in rules)
+                    {
+                        if (l >= g.L && r <= g.R && b >= g.B && t <= g.T) continue;
+                        if (l - 1.5 > g.R || g.L - 1.5 > r || b - 1.5 > g.T || g.B - 1.5 > t) continue;
+                        g = (Math.Min(g.L, l), Math.Min(g.B, b), Math.Max(g.R, r), Math.Max(g.T, t), g.Count, g.Picture);
+                        grew = true;
+                    }
+                }
+                if (tables.Any(t => t.Words[0].Left < g.R && t.Words[0].Right > g.L && t.Words[0].Bottom < g.T && t.Words[0].Top > g.B)) continue;
+                var inside = words.Where(w => (w.Left + w.Right) / 2 >= g.L && (w.Left + w.Right) / 2 <= g.R && w.Center >= g.B && w.Center <= g.T).ToList();
+                // a frame or a shaded box around a paragraph is not a figure, nor is a picture with text written over it (a background)
+                if (inside.Count >= 30 && IsRunningText(inside)) continue;
+                if (g.Picture && inside.Count > 0) continue;
+                if (!g.Picture)
+                {
+                    var own = shapes.Where(s => !s.Picture && s.L >= g.L && s.R <= g.R && s.B >= g.B && s.T <= g.T).ToList();
+                    var underWords = own.Count(s => inside.Any(w => (w.Left + w.Right) / 2 >= s.L && (w.Left + w.Right) / 2 <= s.R && w.Center >= s.B && w.Center <= s.T));
+                    if (underWords * 2 > own.Count) continue;
+                }
+                result.Add((g.L, g.B, g.R, g.T, g.Picture));
+            }
+            return result;
+        }
+
+        // The words of a drawn figure that leave the text: its labels, numbers and short phrases. A line set larger than its labels
+        // (a slide's title that decorations around a chart reach up to) or a sentence (seven words or more, nearly all words) stays.
+        // Gone is null when most of the words stay: that is a panel of text (a pull quote) in a decorated box, not a figure.
+        private static (List<WordBox> Gone, List<Line> Kept) FigureWords(List<WordBox> words, double left, double bottom, double right, double top)
+        {
+            var bodySize = Mode(words.SelectMany(w => Enumerable.Repeat(Math.Round(w.Size, 1), w.Text.Length)));
+            // A chart's numbers and labels stand just outside what is drawn (left of the axis, under the bars): small words and numbers up to
+            // 16 points away belong to it.
+            bool Near(WordBox w, double margin) => (w.Left + w.Right) / 2 >= left - margin && (w.Left + w.Right) / 2 <= right + margin && w.Center >= bottom - margin && w.Center <= top + margin;
+            var inside = words.Where(w => Near(w, 2) || (Near(w, 16) && (w.Size < bodySize * 0.95 || Regex.IsMatch(w.Text, @"^[\d.,%−–+-]+$")))).ToList();
+            if (inside.Count == 0) return (inside, new List<Line>());
+            // "Larger" is measured against the figure's own small type, its labels (on a slide the title may be the commonest size)
+            var sizes = inside.SelectMany(w => Enumerable.Repeat(w.Size, Math.Max(1, w.Text.Length))).OrderBy(x => x).ToList();
+            var labelSize = Math.Min(bodySize, sizes[sizes.Count / 5]);
+            // (grouped on copies: grouping joins pieces of words, which must happen once, when the page's lines are made)
+            var kept = GroupLines(inside.Select(Clone).ToList(), 0)
+                .Where(l => l.Size >= labelSize * 1.12 || CaptionStart.IsMatch(l.Text)
+                    || (l.Words.Count >= 7 && l.Words.Count(w => w.Text.Count(char.IsLetter) >= Math.Max(2, w.Text.Length / 2)) >= l.Words.Count * 0.7))
+                .ToList();
+            var gone = inside.Where(w => !kept.Any(l => (w.Left + w.Right) / 2 >= l.Left - 1 && (w.Left + w.Right) / 2 <= l.Words.Max(x => x.Right) + 1
+                && w.Center >= l.Bottom - 1 && w.Center <= l.Top + 1)).ToList();
+            return (gone.Count * 2 < inside.Count ? null : gone, kept);
+        }
+
+        // A figure's placeholder and its caption, the paragraph just under it (or just above it), become one: "[Figure 1: ...]". Figures
+        // side by side (parts A and B) are one placeholder; one without a caption stays "[Figure]".
+        private static void JoinFigureCaptions(List<string> blocks)
+        {
+            for (var i = blocks.Count - 1; i > 0; i--)
+                if (blocks[i] == FigureMark && blocks[i - 1] == FigureMark) blocks.RemoveAt(i);
+            for (var i = 0; i < blocks.Count; i++)
+            {
+                if (blocks[i] != FigureMark) continue;
+                if (i + 1 < blocks.Count && FigureCaption.IsMatch(blocks[i + 1]))
+                {
+                    blocks[i] = "[" + blocks[i + 1] + "]";
+                    blocks.RemoveAt(i + 1);
+                }
+                else if (i > 0 && FigureCaption.IsMatch(blocks[i - 1]))
+                {
+                    blocks[i - 1] = "[" + blocks[i - 1] + "]";
+                    blocks.RemoveAt(i);
+                    i--;
+                }
+            }
         }
 
         // Rules drawn as one segment per column, side by side on the same line, are one rule.

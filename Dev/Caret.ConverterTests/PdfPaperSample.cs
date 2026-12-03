@@ -21,6 +21,19 @@ namespace Caret.ConverterTests
                 Content.Append(string.Create(CultureInfo.InvariantCulture, $"BT /F{font} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n"));
                 return this;
             }
+
+            // A grey rectangle (a bar of a chart, a shaded row).
+            public Page Box(double x, double y, double width, double height)
+            {
+                Content.Append(string.Create(CultureInfo.InvariantCulture, $"0.7 g {x} {y} {width} {height} re f 0 g\n"));
+                return this;
+            }
+
+            public Page Line(double x1, double y1, double x2, double y2)
+            {
+                Content.Append(string.Create(CultureInfo.InvariantCulture, $"0.5 w {x1} {y1} m {x2} {y2} l S\n"));
+                return this;
+            }
         }
 
         private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
@@ -35,7 +48,7 @@ namespace Caret.ConverterTests
             var pages = new List<Page>();
             for (var number = 1; number <= 7; number++)
             {
-                var page = number switch { 1 => FirstPage(), 2 => FormulaPage(), 7 => ReferencesPage(), _ => FillerPage(number) };
+                var page = number switch { 1 => FirstPage(), 2 => FormulaPage(), 4 => ChartPage(), 5 => ShadedRowsPage(), 7 => ReferencesPage(), _ => FillerPage(number) };
                 // the running header takes turns; the first page has none
                 if (number > 1) page.Text(1, 8, 56, 800, number % 2 == 0 ? Authors : Title);
                 page.Text(1, 8, 290, 30, number.ToString(CultureInfo.InvariantCulture));
@@ -96,13 +109,51 @@ namespace Caret.ConverterTests
             return p;
         }
 
+        // A bar chart drawn with shapes: eight bars, two axes, numbers on the side, a letter under each bar, and its caption.
+        public const string ChartCaption = "Figure 1: Made-up bars of quiet things.";
+
+        private static Page ChartPage()
+        {
+            var p = new Page();
+            p.Text(1, Body, Left, 760, "The chart below counts quiet things in eight places.");
+            p.Line(80, 500, 80, 700).Line(80, 500, 400, 500);
+            for (var i = 0; i < 8; i++)
+            {
+                p.Box(95 + i * 38, 500, 24, 30 + i * 20);
+                p.Text(1, 7, 103 + i * 38, 488, ((char)('A' + i)).ToString());
+            }
+            // the numbers on the side end a few points left of the axis, as a chart program sets them
+            foreach (var (value, y) in new[] { ("0", 500), ("50", 600), ("100", 700) }) p.Text(1, 7, 76 - value.Length * 3.9, y - 2, value);
+            p.Text(1, 9, Left, 470, ChartCaption);
+            p.Text(1, Body, Left, 440, "After the chart the text goes on about the quiet things.");
+            return p;
+        }
+
+        // Rows of text on grey bands: the bands lie under words, so they are shading, not a figure.
+        private static Page ShadedRowsPage()
+        {
+            var p = new Page();
+            for (var i = 0; i < 6; i++)
+            {
+                p.Box(Left - 4, 756 - i * 18, 300, 16);
+                p.Text(1, Body, Left, 760 - i * 18, $"Shaded row {i + 1} says something quiet.");
+            }
+            return p;
+        }
+
         private static Page FillerPage(int number)
         {
             var p = new Page();
-            var y = 760.0;
-            for (var i = 0; i < 6; i++)
+            var lines = new[]
             {
-                p.Text(1, Body, Left, y, $"Page {number} goes on about quiet things in line {i + 1} of its text.");
+                "goes on about quiet things and how they are counted,",
+                "then about the seasons, which change them a little,",
+                "and about the patience it takes to notice any of it.",
+            };
+            var y = 760.0;
+            foreach (var line in lines)
+            {
+                p.Text(1, Body, Left, y, $"Page {number} {line}");
                 y -= Step;
             }
             return p;

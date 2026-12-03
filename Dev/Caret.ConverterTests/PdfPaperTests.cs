@@ -54,6 +54,22 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_drawn_chart_becomes_one_placeholder_with_its_caption_and_its_labels_leave_the_text()
+        {
+            // it used to come out as loose numbers and letters ("100", "50", "0 A B C D E F G H") before its caption
+            Assert.Contains("The chart below counts quiet things in eight places.\n\n[" + PdfPaperSample.ChartCaption + "]\n\nAfter the chart", markdown);
+            Assert.DoesNotContain("A B C D", markdown);
+            Assert.DoesNotContain("\n100\n", markdown);
+        }
+
+        [Fact]
+        public void Rows_of_text_on_shaded_bands_stay_text()
+        {
+            for (var row = 1; row <= 6; row++) Assert.Contains($"Shaded row {row} says something quiet.", markdown);
+            Assert.Single(markdown.Split('\n'), l => l.StartsWith("[Figure", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void Each_entry_of_a_numbered_reference_list_is_an_item_of_its_own()
         {
             var entries = markdown.Split('\n').Where(l => l.StartsWith("- [", StringComparison.Ordinal)).ToList();
