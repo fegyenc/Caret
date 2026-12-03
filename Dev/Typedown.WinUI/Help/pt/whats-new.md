@@ -8,7 +8,7 @@ As principais mudanças, das mais recentes às mais antigas. Cada recurso tem se
 - Uma nota ou um arquivo XML não pode mais fazer o Windows se conectar a outro computador (uma imagem, um link ou um esquema numa pasta de rede que ele nomeie), e o editor fica na página do Caret: um botão no HTML de uma nota não pode mais levá-lo a um site.
 - Um link de uma nota não abre mais os formatos antigos do Office .doc, .xls e .ppt, que podem conter macros: o arquivo é mostrado no Explorador de Arquivos.
 - Corrigido: uma nota com uma imagem no HTML podia abrir em branco. Uma imagem do seu computador dentro do HTML de uma nota agora aparece.
-- **Adicionar comentário** com as marcas de revisão ocultas espera que as marcas sejam desenhadas, assim a sua seleção é mantida num computador lento.
+- **Adicionar comentário** com as marcas de revisão ocultas pergunta se deve mostrá-las e depois espera que o editor as desenhe (até dois segundos) em vez de uma pausa curta fixa; assim um computador lento não perde mais a sua seleção.
 
 ## Versão 2.12: notas do e-mail, a lista da autoridade fiscal, selos de CFDI
 

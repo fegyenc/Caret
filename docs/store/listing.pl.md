@@ -71,7 +71,7 @@ Caret 2.13: bezpieczniej z notatkami i plikami od innych
 • Notatka ani plik XML nie mogą już sprawić, że Windows połączy się z innym komputerem, a przycisk w HTML notatki nie może już przenieść edytora na stronę internetową.
 • Linki w notatce nie otwierają już starych plików Office, które mogą zawierać makra (.doc, .xls, .ppt).
 • Naprawiono: notatka z obrazem w HTML mogła otworzyć się pusta.
-• Dodaj komentarz zachowuje zaznaczenie na wolnym komputerze.
+• Dodaj komentarz przy ukrytych znacznikach czeka na edytor (najwyżej dwie sekundy), więc wolny komputer zachowuje zaznaczenie.
 • Nic nie opuszcza Twojego komputera. Bez AI.
 • Nadal: faktury z Kolumbii, Meksyku, Brazylii, Peru i Chile, edycja XML, śledzenie zmian, znaczniki przemówienia, pięć języków.
 

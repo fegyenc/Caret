@@ -8,7 +8,7 @@ Najważniejsze zmiany, od najnowszych do najstarszych. Każda funkcja ma własny
 - Notatka ani plik XML nie mogą już sprawić, że Windows połączy się z innym komputerem (obraz, link lub schemat w udziale sieciowym, który wskazują), a edytor zostaje na stronie Caret: przycisk w HTML notatki nie przeniesie go na stronę internetową.
 - Link w notatce nie otwiera już starych formatów Office .doc, .xls i .ppt, które mogą zawierać makra: plik jest pokazywany w Eksploratorze plików.
 - Naprawiono: notatka z obrazem w HTML mogła otworzyć się pusta. Obraz z Twojego komputera w HTML notatki jest teraz widoczny.
-- **Dodaj komentarz** przy ukrytych znacznikach recenzji czeka, aż znaczniki zostaną narysowane, więc zaznaczenie zostaje zachowane na wolnym komputerze.
+- **Dodaj komentarz** przy ukrytych znacznikach recenzji pyta, czy je pokazać, a potem czeka, aż edytor je narysuje (najwyżej dwie sekundy), zamiast stałej krótkiej przerwy, więc wolny komputer nie gubi już zaznaczenia.
 
 ## Wersja 2.12: faktury z e-maili, lista organu podatkowego, pieczęcie CFDI
 

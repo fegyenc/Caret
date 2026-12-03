@@ -71,7 +71,7 @@ Caret 2.13: safer with notes and files from others
 • A note or an XML file can no longer make Windows connect to another computer, and a button in a note's HTML can no longer send the editor to a website.
 • Links in a note no longer open old Office files that can carry macros (.doc, .xls, .ppt).
 • Fixed: a note with a picture in its HTML could open blank.
-• Add comment keeps your selection on a slow PC.
+• Add comment with the review marks hidden waits for the editor (up to two seconds), so a slow PC keeps your selection.
 • Nothing leaves your PC. No AI.
 • Still here: invoices of Colombia, Mexico, Brazil, Peru and Chile, XML editing, track changes, speech marks, five languages.
 

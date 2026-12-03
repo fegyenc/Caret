@@ -72,7 +72,7 @@ Caret 2.13: mais seguro com notas e arquivos de outras pessoas
 • Uma nota ou um arquivo XML não pode mais fazer o Windows se conectar a outro computador, e um botão no HTML de uma nota não pode mais levar o editor a um site.
 • Os links de uma nota não abrem mais arquivos antigos do Office que podem conter macros (.doc, .xls, .ppt).
 • Corrigido: uma nota com uma imagem no HTML podia abrir em branco.
-• Adicionar comentário mantém sua seleção em um computador lento.
+• Adicionar comentário com as marcas ocultas espera o editor (até dois segundos); um computador lento mantém sua seleção.
 • Nada sai do seu computador. Sem IA.
 • Continua tudo: notas e faturas do Brasil, Colômbia, México, Peru e Chile, edição de XML, controle de alterações, marcas de fala, cinco idiomas.
 

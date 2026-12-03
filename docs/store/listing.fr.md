@@ -64,7 +64,7 @@ Caret 2.13 : plus sûr avec les notes et les fichiers des autres
 • Une note ou un fichier XML ne peut plus faire se connecter Windows à un autre ordinateur, et un bouton dans le HTML d’une note ne peut plus envoyer l’éditeur vers un site web.
 • Les liens d’une note n’ouvrent plus les anciens fichiers Office qui peuvent contenir des macros (.doc, .xls, .ppt).
 • Corrigé : une note avec une image dans son HTML pouvait s’ouvrir vide.
-• Ajouter un commentaire garde votre sélection sur un PC lent.
+• Ajouter un commentaire avec les marques masquées attend l’éditeur (deux secondes au plus) : un PC lent garde votre sélection.
 • Rien ne quitte votre PC. Pas d’IA.
 
 ## Fonctionnalités (20 maximum, ≤ 200 chacune)

@@ -8,7 +8,7 @@ The main changes, newest first. Every feature has its own topic in this menu; th
 - A note or an XML file cannot make Windows connect to another computer any more (a picture, a link or a schema on a network share it names), and the editor stays on Caret's own page: a button in a note's HTML cannot send it to a website.
 - A link in a note no longer opens the old Office formats .doc, .xls and .ppt, which can carry macros: the file is shown in File Explorer instead.
 - Fixed: a note with a picture in its HTML could open blank. A picture on your PC inside a note's HTML now shows.
-- **Add comment** with the review marks hidden waits for the marks to be drawn, so your selection is kept on a slow PC.
+- **Add comment** with the review marks hidden asks to show them, then waits for the editor to draw them (up to two seconds) instead of a fixed short pause, so a slow PC no longer loses your selection.
 
 ## Version 2.12: invoices from e-mail, the tax authority's list, CFDI seals
 

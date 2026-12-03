@@ -8,7 +8,7 @@ Les principaux changements, du plus récent au plus ancien. Chaque fonction a sa
 - Une note ou un fichier XML ne peut plus faire se connecter Windows à un autre ordinateur (une image, un lien ou un schéma sur un partage réseau qu’il nomme), et l’éditeur reste sur la page de Caret : un bouton dans le HTML d’une note ne peut plus l’envoyer vers un site web.
 - Un lien dans une note n’ouvre plus les anciens formats Office .doc, .xls et .ppt, qui peuvent contenir des macros : le fichier est montré dans l’Explorateur de fichiers.
 - Corrigé : une note avec une image dans son HTML pouvait s’ouvrir vide. Une image de votre PC dans le HTML d’une note s’affiche maintenant.
-- **Ajouter un commentaire** quand les marques de révision sont masquées attend qu’elles soient dessinées : votre sélection est gardée sur un PC lent.
+- **Ajouter un commentaire** quand les marques de révision sont masquées propose de les afficher, puis attend que l’éditeur les dessine (deux secondes au plus) au lieu d’une courte pause fixe : un PC lent ne perd plus votre sélection.
 
 ## Version 2.12 : factures reçues par e-mail, liste de l’administration fiscale, sceaux des CFDI
 
