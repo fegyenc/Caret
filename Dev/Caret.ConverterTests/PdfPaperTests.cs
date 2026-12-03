@@ -63,6 +63,13 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_heading_over_two_columns_without_a_rule_under_it_is_written_over_each_of_them()
+        {
+            // it used to be the first table row ("Name | x | y ...") under a heading of pieces, or "Group A" over one column only
+            Assert.Contains("| Name | Group A x | Group A y | Group B x | Group B y |\n| --- | --- | --- | --- | --- |\n| North | 1 | 2 | 3 | 4 |", markdown);
+        }
+
+        [Fact]
         public void Rows_of_text_on_shaded_bands_stay_text()
         {
             for (var row = 1; row <= 6; row++) Assert.Contains($"Shaded row {row} says something quiet.", markdown);

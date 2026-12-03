@@ -48,7 +48,7 @@ namespace Caret.ConverterTests
             var pages = new List<Page>();
             for (var number = 1; number <= 7; number++)
             {
-                var page = number switch { 1 => FirstPage(), 2 => FormulaPage(), 4 => ChartPage(), 5 => ShadedRowsPage(), 7 => ReferencesPage(), _ => FillerPage(number) };
+                var page = number switch { 1 => FirstPage(), 2 => FormulaPage(), 4 => ChartPage(), 5 => ShadedRowsPage(), 6 => GroupedTablePage(), 7 => ReferencesPage(), _ => FillerPage(number) };
                 // the running header takes turns; the first page has none
                 if (number > 1) page.Text(1, 8, 56, 800, number % 2 == 0 ? Authors : Title);
                 page.Text(1, 8, 290, 30, number.ToString(CultureInfo.InvariantCulture));
@@ -138,6 +138,28 @@ namespace Caret.ConverterTests
                 p.Box(Left - 4, 756 - i * 18, 300, 16);
                 p.Text(1, Body, Left, 760 - i * 18, $"Shaded row {i + 1} says something quiet.");
             }
+            return p;
+        }
+
+        // A table between rules whose heading has two rows: "Group A" centred over its columns x and y, "Group B" over its own,
+        // with no short rule under them (as a paper's booktabs table without \cmidrule). It starts with two rules, as some do.
+        private static Page GroupedTablePage()
+        {
+            var p = new Page();
+            p.Text(1, 9, Left, 790, "Table 1: Made-up counts in two groups.");
+            p.Line(Left, 782, 340, 782).Line(Left, 779, 340, 779);
+            p.Text(1, 9, 169, 768, "Group A").Text(1, 9, 269, 768, "Group B");
+            foreach (var (text, x) in new[] { ("Name", 60.0), ("x", 158.0), ("y", 208.0), ("x", 258.0), ("y", 308.0) }) p.Text(1, 9, x, 754, text);
+            p.Line(Left, 749, 340, 749);
+            var y = 738.0;
+            foreach (var (name, values) in new[] { ("North", "1 2 3 4"), ("South", "5 6 7 8"), ("East", "9 10 11 12") })
+            {
+                p.Text(1, 9, 60, y, name);
+                var cells = values.Split(' ');
+                for (var c = 0; c < 4; c++) p.Text(1, 9, 158 + c * 50, y, cells[c]);
+                y -= 12;
+            }
+            p.Line(Left, y + 6, 340, y + 6);
             return p;
         }
 

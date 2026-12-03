@@ -1384,7 +1384,8 @@ namespace Typedown.WinUI.Services.Conversion
             // Rules inside the table (not its own top and bottom): the one under the heading, short ones under spanning headings.
             var inner = rules.Where(r => r.Y < top.Y - 0.5 && r.Y > bottom.Y + 0.5 && r.Left >= top.Left - 3 && r.Right <= top.Right + 3).OrderByDescending(r => r.Y).ToList();
             var fullInner = inner.Where(r => r.Right - r.Left >= (top.Right - top.Left) * 0.85).ToList();
-            var headingEnd = fullInner.Count > 0 ? fullInner[0].Y : (double?)null;
+            // (the first rule with words above it: a table can start with two rules, its top and one just under it)
+            var headingEnd = fullInner.Where(r => inside.Any(w => w.Center >= r.Y)).Select(r => (double?)r.Y).FirstOrDefault();
             var shortRules = inner.Where(r => r.Right - r.Left < (top.Right - top.Left) * 0.85).ToList();
             // A rule under every row: each row is the band between two rules.
             if (fullInner.Count >= 3 && BandsAreRows(words, top, bottom, fullInner)) return BuildSeparatedTable(words, top, bottom, inner);
@@ -1460,14 +1461,47 @@ namespace Typedown.WinUI.Services.Conversion
             // The heading: the words above the rule under it.
             var headingWords = headingEnd == null ? new List<WordBox>() : inside.Where(w => w.Center >= headingEnd.Value).ToList();
             var bodyWords = headingEnd == null ? inside : inside.Where(w => w.Center < headingEnd.Value).ToList();
-            foreach (var row in GroupLines(headingWords.Select(Clone).ToList(), 0).OrderByDescending(l => l.Top))
+            var headingRows = GroupLines(headingWords.Select(Clone).ToList(), 0).OrderByDescending(l => l.Top).ToList();
+            for (var hr = 0; hr < headingRows.Count; hr++)
             {
+                var row = headingRows[hr];
                 var cells = new string[count];
                 var parts = Enumerable.Range(0, count).Select(_ => new List<string>()).ToList();
-                foreach (var phrase in Phrases(row.Words, row.Size)) parts[NearestColumn(phrase)].Add(phrase.Text);
-                for (var c = 0; c < count; c++) cells[c] = string.Join(" ", parts[c]);
+                // A heading over a group of columns without a rule under it ("ρ (%)" centred over "SSR" and "Lik."): a label in an
+                // upper row that stands at the middle of two to four neighbouring columns, each with a label of its own in the next row.
+                var phrases = Phrases(row.Words, row.Size);
                 // A heading over several columns has a short rule right under it that says which ones.
                 var under = shortRules.Where(r => r.Y < row.Bottom + 0.5 && r.Y > row.Bottom - row.Size * 2.5).OrderBy(r => r.Left).ToList();
+                if (hr + 1 < headingRows.Count && under.Count == 0)
+                {
+                    var below = Phrases(headingRows[hr + 1].Words, headingRows[hr + 1].Size).Select(NearestColumn).ToHashSet();
+                    var centres = Enumerable.Range(0, count).Select(c => dataLeft[c] <= dataRight[c] ? (dataLeft[c] + dataRight[c]) / 2 : double.NaN).ToArray();
+                    phrases = Phrases(row.Words, row.Size * 2.5); // (words a space apart are one label: "ρ" and "(%)")
+                    var rest = new List<WordBox>();
+                    foreach (var phrase in phrases)
+                    {
+                        var centre = (phrase.Left + phrase.Right) / 2;
+                        (int From, int To)? best = null;
+                        var bestMiss = double.MaxValue;
+                        for (var from = 0; from < count; from++)
+                            for (var to = from + 1; to < count && to <= from + 3; to++)
+                            {
+                                if (Enumerable.Range(from, to - from + 1).Any(c => double.IsNaN(centres[c]) || !below.Contains(c))) continue;
+                                var spacing = (centres[to] - centres[from]) / (to - from);
+                                var miss = Math.Abs(centre - (centres[from] + centres[to]) / 2);
+                                // at the middle of the group, and not simply over one of its columns
+                                if (miss > spacing * 0.25 || Enumerable.Range(from, to - from + 1).Any(c => Math.Abs(centre - centres[c]) < spacing * 0.3)) continue;
+                                // (the narrowest group that fits: four columns around two are centred on the same point)
+                                var score = miss + spacing * 0.1 * (to - from);
+                                if (score < bestMiss) { bestMiss = score; best = (from, to); }
+                            }
+                        if (best != null) spans.Add((best.Value.From, best.Value.To, phrase.Text));
+                        else rest.Add(phrase);
+                    }
+                    phrases = rest;
+                }
+                foreach (var phrase in phrases) parts[NearestColumn(phrase)].Add(phrase.Text);
+                for (var c = 0; c < count; c++) cells[c] = string.Join(" ", parts[c]);
                 if (under.Count > 0)
                 {
                     var rest = new List<WordBox>(row.Words);
