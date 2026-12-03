@@ -93,6 +93,8 @@ namespace Caret.ConverterTests
             p.Text(3, Body, 128, 728, "K");
             p.Text(3, 7, 136, 732, "xy");
             p.Text(1, Body, 148, 728, "= 0.88 was high for all of them.");
+            // a footnote whose raised mark all but touches its first word (the "2" is 3.34 points wide at 6 points; 0.3 points apart)
+            p.Text(1, 6, Left, 92, "2").Text(1, 8, Left + 3.64, 90, "Second note, its mark touching its text.");
             return p;
         }
 
