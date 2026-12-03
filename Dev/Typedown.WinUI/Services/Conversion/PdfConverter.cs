@@ -48,6 +48,8 @@ namespace Typedown.WinUI.Services.Conversion
             public double Baseline;
             // Set in a maths font or with maths letters (𝑇, 𝐾): a raised letter after it is an exponent or an index, not a footnote mark.
             public bool IsMath;
+            // Starts with a raised footnote mark that touched it ("1" then "This"), written "1 This".
+            public bool LeadingMark;
             public double Center => (Top + Bottom) / 2;
             public double Height => Math.Max(Top - Bottom, 0.1);
         }
@@ -700,8 +702,11 @@ namespace Typedown.WinUI.Services.Conversion
                 else runs.Add((script, letter.Value));
             }
             var text = new StringBuilder();
+            // A raised footnote mark touching the first word of its note ("1" then "This"): kept apart ("1 This") and remembered, so
+            // the note is still known by its mark (StartsWithMark).
+            var leadingMark = runs.Count > 1 && runs[0].Script > 0 && Regex.IsMatch(runs[0].Text, @"^[\d∗*†‡§¶]+$");
             for (var i = 0; i < runs.Count; i++)
-                text.Append(i == 0 ? runs[i].Text : ScriptText(runs[i].Script, runs[i].Text, math, i < runs.Count - 1, text.ToString()));
+                text.Append(i == 0 ? runs[i].Text + (leadingMark ? " " : "") : ScriptText(runs[i].Script, runs[i].Text, math, i < runs.Count - 1, text.ToString()));
             var bottom = own.Min(l => l.GlyphRectangle.Bottom);
             var top = own.Max(l => l.GlyphRectangle.Top);
             // Some fonts (maths italics, a decimal point) report a glyph with no height: size it from the type size, on the
@@ -718,6 +723,7 @@ namespace Typedown.WinUI.Services.Conversion
                 Size = size,
                 Baseline = baseline,
                 IsMath = math,
+                LeadingMark = leadingMark,
                 Bold = letters.Count(l => IsBoldFont(l.FontName)) * 2 > letters.Count,
                 Mono = letters.Count(l => IsMonoFont(l.FontName)) * 2 > letters.Count,
                 Advance = Median(letters.Select(l => l.EndBaseLine.X - l.StartBaseLine.X)),
@@ -1017,6 +1023,8 @@ namespace Typedown.WinUI.Services.Conversion
             if (own.Count == 0) return sorted;
             var baseline = Median(own.Select(w => w.Baseline));
             var result = new List<WordBox>();
+            // what was attached to a word last: pieces of one script set as separate words ("x" and "y" raised after "K") are one script
+            var attached = new Dictionary<WordBox, (string BaseText, int Dir, string Script, double Baseline)>();
             for (var i = 0; i < sorted.Count; i++)
             {
                 var word = sorted[i];
@@ -1025,13 +1033,22 @@ namespace Typedown.WinUI.Services.Conversion
                 var gap = last == null ? double.MaxValue : word.Left - last.Right;
                 // (within half a line: further down is the next line of a table cell, set a little smaller, not an index; and smaller than
                 // the word it follows: two small words side by side in a table heading are words)
+                // (a script goes on only with short pieces, "x" then "y"; small words after a script are a phrase in small type, words of
+                // their own)
+                var goesOn = last != null && attached.TryGetValue(last, out var prior) && prior.Dir == Math.Sign(offset);
+                if (goesOn && (word.Text.Length > 3 || attached[last].Script.Length > 3)) { result.Add(word); continue; }
                 if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
                     && Math.Abs(offset) < lineSize * 0.6 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
                 {
                     var math = last.IsMath; // (by the word it follows, not by the raised sign)
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
                     var more = next != null && next.Left - word.Right < lineSize * 0.05;
-                    last.Text += ScriptText(Math.Sign(offset), word.Text, math, more, last.Text);
+                    var dir = Math.Sign(offset);
+                    var (baseText, script) = attached.TryGetValue(last, out var a) && a.Dir == dir && Math.Abs(a.Baseline - word.Baseline) < lineSize * 0.1
+                        ? (a.BaseText, a.Script + word.Text) // the same raised (or lowered) run goes on: K^xy, not K^x^y
+                        : (last.Text, word.Text);
+                    last.Text = baseText + ScriptText(dir, script, math, more, baseText);
+                    attached[last] = (baseText, dir, script, word.Baseline);
                     last.Right = Math.Max(last.Right, word.Right);
                     last.IsMath = math;
                     continue;
@@ -1483,7 +1500,7 @@ namespace Typedown.WinUI.Services.Conversion
                 || (inside.Count >= 7 && lines.Any(l => l.Words.Count >= 7 && CellCount(l) <= 1));
         }
 
-        private static WordBox Clone(WordBox w) => new() { Text = w.Text, Left = w.Left, Right = w.Right, Top = w.Top, Bottom = w.Bottom, Size = w.Size, Bold = w.Bold, Mono = w.Mono, Advance = w.Advance, Uri = w.Uri, Baseline = w.Baseline, IsMath = w.IsMath };
+        private static WordBox Clone(WordBox w) => new() { Text = w.Text, Left = w.Left, Right = w.Right, Top = w.Top, Bottom = w.Bottom, Size = w.Size, Bold = w.Bold, Mono = w.Mono, Advance = w.Advance, Uri = w.Uri, Baseline = w.Baseline, IsMath = w.IsMath, LeadingMark = w.LeadingMark };
 
         private static int CellCount(Line line)
         {
@@ -2201,7 +2218,7 @@ namespace Typedown.WinUI.Services.Conversion
         {
             if (line.TableMarkdown != null || line.Words.Count < 2) return false;
             var first = line.Words[0];
-            if (FootnoteSymbol.IsMatch(first.Text)) return true;
+            if (first.LeadingMark || FootnoteSymbol.IsMatch(first.Text)) return true;
             var rest = line.Words.Skip(1).ToList();
             return Regex.IsMatch(first.Text, @"^\d{1,2}$")
                 && (first.Size < Median(rest.Select(w => w.Size)) * 0.9 || first.Baseline > Median(rest.Select(w => w.Baseline)) + line.Size * 0.12);
