@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Typedown.WinUI.Services.Conversion;
+using static Typedown.WinUI.Services.Conversion.PdfConverter;
 using Xunit;
 
 namespace Caret.ConverterTests
@@ -51,6 +53,21 @@ namespace Caret.ConverterTests
             // the mark and the first word used to become "2Second", which is not a mark, so the note stayed in the text
             Assert.Contains("\n\n2 Second note, its mark touching its text.\n\n", markdown);
             Assert.DoesNotContain("2Second", markdown);
+        }
+
+        [Fact]
+        public void A_raised_mark_extracted_as_a_word_of_its_own_and_touching_the_note_still_marks_a_footnote()
+        {
+            // PdfPig can give the mark and the note's first word as two words; joined plainly they were "1This", not a mark
+            WordBox Word(string text, double left, double right, double size, double baseline) =>
+                new() { Text = text, Left = left, Right = right, Size = size, Baseline = baseline, Bottom = baseline, Top = baseline + size * 0.7 };
+            var words = PdfConverter.MergeTouching(new List<WordBox>
+            {
+                Word("1", 56, 59.3, 6, 92), Word("This", 59.4, 74, 8, 90), Word("is", 76, 82, 8, 90), Word("a", 84, 88, 8, 90), Word("note.", 90, 108, 8, 90),
+            });
+            Assert.Equal("1 This", words[0].Text);
+            Assert.True(words[0].LeadingMark);
+            Assert.True(PdfConverter.StartsWithMark(new Line { Words = words }));
         }
 
         [Fact]
