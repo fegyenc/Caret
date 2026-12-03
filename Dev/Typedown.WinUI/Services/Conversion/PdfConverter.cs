@@ -179,10 +179,19 @@ namespace Typedown.WinUI.Services.Conversion
             // (only on the paper's own first page: a range of later pages has no front matter)
             var frontMatterEnd = lines.Count == 0 || lines[0].Page != 1 ? 0 : lines.FindIndex(l => l.Page != 1 || FrontMatterEnd.IsMatch(l.Text));
             if (frontMatterEnd < 0) frontMatterEnd = lines.Count;
-            // (the title: the largest type of the front matter, when it is larger than the text; never an author's line, even when it is
-            // set only a little larger than the names)
+            // (the title, never an author's line even when set only a little larger than the names: the first lines of the front matter in
+            // its largest type, when that is larger than the text, each one block of words without an e-mail, set right under each other.
+            // A gap ends it: names in the same size further down, or side by side in columns, are the authors')
             var titleSize = lines.Take(frontMatterEnd).Where(l => l.TableMarkdown == null).Select(l => l.Size).DefaultIfEmpty(0).Max();
-            bool IsTitle(Line l) => titleSize > bodySize * 1.1 && l.Size >= titleSize - 0.25;
+            var titleLines = new HashSet<Line>();
+            if (titleSize > bodySize * 1.1)
+                for (var t = lines.FindIndex(0, frontMatterEnd, l => l.TableMarkdown == null && l.Size >= titleSize - 0.25);
+                     t >= 0 && t < frontMatterEnd && lines[t].TableMarkdown == null && lines[t].Size >= titleSize - 0.25 && Cells(lines[t]).Count == 1 && !lines[t].Text.Contains('@'); t++)
+                {
+                    titleLines.Add(lines[t]);
+                    if (t + 1 < frontMatterEnd && lines[t].Bottom - lines[t + 1].Top > lines[t].Size * 0.6) break;
+                }
+            bool IsTitle(Line l) => titleLines.Contains(l);
 
             var lineStep = Median(lines.Zip(lines.Skip(1), (a, b) => (a, b))
                 .Where(p => p.a.TableMarkdown == null && p.b.TableMarkdown == null && p.a.Page == p.b.Page && Math.Abs(p.a.Size - bodySize) < 0.6 && Math.Abs(p.b.Size - bodySize) < 0.6 && p.a.Bottom > p.b.Bottom)
@@ -2161,7 +2170,7 @@ namespace Typedown.WinUI.Services.Conversion
             for (var i = 0; i < words.Count;)
             {
                 var uri = words[i].Uri;
-                if (uri == null) { parts.Add(Plain(words[i++].Text)); continue; }
+                if (uri == null) { link = null; parts.Add(Plain(words[i++].Text)); continue; }
                 var run = new List<WordBox>();
                 while (i < words.Count && words[i].Uri == uri) run.Add(words[i++]);
                 parts.Add(LinkMarkup(run, uri, ref link));

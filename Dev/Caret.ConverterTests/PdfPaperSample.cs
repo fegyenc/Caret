@@ -64,6 +64,32 @@ namespace Caret.ConverterTests
             return Write(pages);
         }
 
+        // A one-page note whose title and author names are set in the same size, a little larger than the text: a gap between them.
+        public static byte[] BuildSameSizeNames()
+        {
+            var p = new Page();
+            p.Text(1, 12, 150, 770, "Quiet Things");
+            p.Text(1, 12, 100, 740, "Ann Doe").Text(1, 12, 260, 740, "Bob Roe");
+            p.Text(1, Body, 84, 726, "ann@example.org").Text(1, Body, 244, 726, "bob@example.org");
+            p.Text(2, 12, Left, 694, "Abstract");
+            // (lines of different words: the same words on every line would line their spaces up into a gutter down the page)
+            var y = 678.0;
+            foreach (var line in new[]
+            {
+                "We count quiet things where nobody else looks for them,",
+                "in rooms, in gardens and in the hour before the morning,",
+                "and find that they are many more than anyone expected.",
+                "The counts change little from one season to the next one,",
+                "though a long winter seems to make them a little fewer.",
+                "Patience, more than any tool, is what the counting needs.",
+            })
+            {
+                p.Text(1, Body, Left, y, line);
+                y -= Step;
+            }
+            return Write(new List<Page> { p });
+        }
+
         // A one-page note whose title is set only a little larger than its text and not in bold, centred over its one author.
         public static byte[] BuildSmallTitle()
         {

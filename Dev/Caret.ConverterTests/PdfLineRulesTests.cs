@@ -286,6 +286,20 @@ namespace Caret.ConverterTests
                 Row(Word("ann@example.org", 70, 128, 9, 676)),
             };
             Assert.Equal(new[] { "Ann Doe, [Quiet Institute](https://quiet.example.org/), ann@example.org" }, PdfConverter.AuthorCards(run));
+
+            // the same address twice in one cell, a plain word between them: both are written
+            WordBox Address(WordBox w)
+            {
+                w.Uri = "https://www.a.io/";
+                return w;
+            }
+            run = new List<Line>
+            {
+                Row(Word("Ann", 80, 96, 10, 700), Word("Doe", 98, 116, 10, 700)),
+                Row(Address(Word("www.a.io", 70, 100, 9, 688)), Word("and", 102, 114, 9, 688), Address(Word("www.a.io", 116, 146, 9, 688))),
+                Row(Word("ann@example.org", 70, 128, 9, 676)),
+            };
+            Assert.Equal(new[] { "Ann Doe, <https://www.a.io/> and <https://www.a.io/>, ann@example.org" }, PdfConverter.AuthorCards(run));
         }
     }
 }
