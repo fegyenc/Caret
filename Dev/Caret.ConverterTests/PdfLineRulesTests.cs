@@ -60,7 +60,8 @@ namespace Caret.ConverterTests
             };
             // the note's second line, with no mark of its own, is the same on every page too
             Line More(int page) => new() { Page = page, RelY = 0.09, Words = { Word("Appendix", 56, 90, 8, 80), Word("B", 93, 98, 8, 80), Word("too.", 101, 115, 8, 80) } };
-            Line Footer(int page) => new() { Page = page, RelY = 0.03, Words = { Word("Made-up", 56, 90, 8, 30), Word("Journal", 93, 125, 8, 30) } };
+            // and the page's footer is as small, a little under the notes: still a repeated footer, not a line of the note
+            Line Footer(int page) => new() { Page = page, RelY = 0.065, Words = { Word("Made-up", 56, 90, 8, 65), Word("Journal", 93, 125, 8, 65) } };
             var lines = new List<Line>();
             for (var page = 1; page <= 3; page++) lines.AddRange(new[] { Note(page, page.ToString(), "See", "Appendix", "A."), More(page), Footer(page) });
             var repeated = PdfConverter.RepeatedEdgeText(lines, 3, 10);
