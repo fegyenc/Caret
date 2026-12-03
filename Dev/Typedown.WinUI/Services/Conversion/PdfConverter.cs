@@ -260,7 +260,7 @@ namespace Typedown.WinUI.Services.Conversion
 
                 // The authors of a paper, set in columns on its first page before the abstract (AuthorCards); their names may be a little
                 // larger than the text, the title much larger.
-                if (i < frontMatterEnd && line.Size < bodySize * 1.4)
+                if (i < frontMatterEnd && line.Size < bodySize * 1.4 && line.Words.Count < 12)
                 {
                     var end = i;
                     bool Joins(Line a, Line b) => b.TableMarkdown == null && b.Page == a.Page && b.Bottom < a.Bottom && a.Bottom - b.Top < lineStep * 2.5
@@ -1086,6 +1086,7 @@ namespace Typedown.WinUI.Services.Conversion
                 bool IsPart(Line n) =>
                     n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
                     && n.Words.Min(w => w.Left) >= left && n.Words.Max(w => w.Right) <= right
+                    && (n.Words.Any(w => w.IsMath) || !Regex.IsMatch(n.Text, @"[.!?]$")) // (not the last line of a sentence above it)
                     && (n.Words.Count(w => w.IsMath || !w.Text.Any(char.IsLetter) || w.Size < size * 0.85) * 2 >= n.Words.Count
                         || (n.Words.Count <= 3 && n.Words.All(w => w.Text.Length <= 4)));
                 var parts = new List<Line>();
