@@ -279,7 +279,8 @@ namespace Typedown.WinUI.Services.Conversion
 
                 // A table without rules: two or more consecutive lines split into the same number of aligned cells.
                 var consumed = 0;
-                var tableRows = referenceEntry ? null : TryTable(lines, i, out consumed);
+                // (nor is a wrapped line of an entry whose gap lines up with the next entry: the table stops before an entry)
+                var tableRows = referenceEntry ? null : TryTable(lines, i, out consumed, underReferences ? l => ReferenceEntry.IsMatch(l.Text) : null);
                 if (tableRows != null)
                 {
                     Flush();
@@ -957,7 +958,7 @@ namespace Typedown.WinUI.Services.Conversion
 
         // A smaller word set lower or higher than its line, right after a word, is that word's index or exponent ("K" then a
         // raised "xy"): it is written onto the word (K^xy, p_s), so it does not stand apart in the sentence.
-        private static List<WordBox> AttachScripts(List<WordBox> sorted)
+        internal static List<WordBox> AttachScripts(List<WordBox> sorted)
         {
             if (sorted.Count < 2) return sorted;
             // (the size of the line's largest words: on a short line "K" and a raised "xy", the smaller letters are the more)
@@ -981,8 +982,9 @@ namespace Typedown.WinUI.Services.Conversion
                 // their own)
                 var goesOn = last != null && attached.TryGetValue(last, out var prior) && prior.Dir == Math.Sign(offset);
                 if (goesOn && (word.Text.Length > 3 || attached[last].Script.Length > 3)) { result.Add(word); continue; }
+                // (and raised or lowered from the word it follows too: small letters on that word's own baseline are not its script)
                 if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
-                    && Math.Abs(offset) < lineSize * 0.6 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
+                    && Math.Abs(offset) < lineSize * 0.6 && Math.Sign(word.Baseline - last.Baseline) == Math.Sign(offset) && Math.Abs(word.Baseline - last.Baseline) > lineSize * 0.12 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
                 {
                     var math = last.IsMath; // (by the word it follows, not by the raised sign)
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
@@ -1630,13 +1632,15 @@ namespace Typedown.WinUI.Services.Conversion
         // --- Tables without rules ---
 
         // Rows of cells of aligned lines, or null when there are fewer than two rows.
-        private static List<List<(double Left, string Text)>> TryTable(List<Line> lines, int start, out int consumed)
+        // A line that `stopAt` accepts ends the table before it.
+        private static List<List<(double Left, string Text)>> TryTable(List<Line> lines, int start, out int consumed, Func<Line, bool> stopAt = null)
         {
             consumed = 0;
             var rows = new List<List<(double Left, string Text)>>();
             for (var i = start; i < lines.Count; i++)
             {
                 if (lines[i].TableMarkdown != null) break;
+                if (rows.Count > 0 && stopAt != null && stopAt(lines[i])) break;
                 if (rows.Count > 0 && lines[i].Page != lines[i - 1].Page) break;
                 var cells = Cells(lines[i]);
                 if (cells.Count < 2) break;
@@ -1737,8 +1741,9 @@ namespace Typedown.WinUI.Services.Conversion
 
         private static readonly Regex TrailingPageNumber = new(@"\s+(?:[—–|-]|page|p\.|pág\.?|seite)\s*\d+(?:\s*(?:/|of|de|sur)\s*\d+)?\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        private static HashSet<(string, int)> RepeatedEdgeText(List<Line> lines, int pageCount, double bodySize)
+        internal static HashSet<(string, int)> RepeatedEdgeText(List<Line> lines, int pageCount, double bodySize)
         {
+            // (footnotes are not running text, even alike after their numbers are put aside: "1 See Appendix A." on three pages)
             var repeated = new HashSet<(string, int)>();
             if (pageCount < 3) return repeated;
             var needed = Math.Max(3, (pageCount + 1) / 2);
@@ -1747,7 +1752,7 @@ namespace Typedown.WinUI.Services.Conversion
             // 40 % of the pages after the first is enough; in the middle of the page a repeated line still needs half of them.
             var neededAtEdge = Math.Max(3, (int)Math.Ceiling((pageCount - 1) * 0.4));
             var pages = new Dictionary<(string, int), HashSet<int>>();
-            foreach (var l in lines.Where(l => l.TableMarkdown == null && l.RelY >= 0 && l.Text.Length >= 3))
+            foreach (var l in lines.Where(l => l.TableMarkdown == null && l.RelY >= 0 && l.Text.Length >= 3 && !IsFootnoteLike(l, bodySize)))
             {
                 var key = (RepeatKey(l, bodySize), (int)Math.Round(l.RelY * 200));
                 if (!pages.TryGetValue(key, out var set)) pages[key] = set = new HashSet<int>();
@@ -1780,8 +1785,11 @@ namespace Typedown.WinUI.Services.Conversion
                 {
                     var end = k;
                     while (end + 1 < lines.Count && IsFootnoteMore(lines[end], lines[end + 1], bodySize)) end++;
-                    // the bottom of the column: what follows is on the next page, or back up at the top of the next column
-                    var after = end + 1 < lines.Count ? lines[end + 1] : null;
+                    // the bottom of the column: what follows is on the next page, or back up at the top of the next column (past a short
+                    // footer under the notes, "Draft for review", which stays where it is)
+                    var next = end + 1;
+                    while (next < lines.Count && next - end <= 2 && IsFooterUnder(lines[end], lines[next])) next++;
+                    var after = next < lines.Count ? lines[next] : null;
                     if (after == null || after.Page != lines[end].Page || after.Bottom > lines[end].Bottom)
                     {
                         // two notes one under the other are two paragraphs
@@ -1804,17 +1812,28 @@ namespace Typedown.WinUI.Services.Conversion
             return result;
         }
 
+        // A short line in the bottom strip of the page, under the notes: the page's footer.
+        private static bool IsFooterUnder(Line note, Line line) =>
+            line.TableMarkdown == null && line.Page == note.Page && line.Bottom < note.Bottom && line.RelY >= 0 && line.RelY < 0.1 && line.Words.Count <= 12;
+
+        // A small line at the bottom of a page that starts with a note's mark.
+        private static bool IsFootnoteLike(Line line, double bodySize) =>
+            line.RelY >= 0 && line.RelY <= 0.35 && line.Size <= bodySize * 0.9 && StartsWithMark(line);
+
         private static bool IsFootnoteStart(Line before, Line line, double bodySize) =>
-            line.TableMarkdown == null && before.TableMarkdown == null && line.RelY >= 0 && line.RelY <= 0.35 && line.Words.Count >= 2
+            line.TableMarkdown == null && before.TableMarkdown == null && line.RelY >= 0 && line.RelY <= 0.35 && line.Words.Count > 0
             && line.Size <= bodySize * 0.9 && before.Page == line.Page && before.Size >= bodySize * 0.95 && before.Bottom > line.Top
             && !CaptionStart.IsMatch(line.Text) && StartsWithMark(line);
 
         // A note's mark: ∗, †, ‡, §, ¶, or a number set smaller than the note's text or above its baseline.
         internal static bool StartsWithMark(Line line)
         {
-            if (line.TableMarkdown != null || line.Words.Count < 2) return false;
+            if (line.TableMarkdown != null || line.Words.Count == 0) return false;
             var first = line.Words[0];
-            if (first.LeadingMark || FootnoteSymbol.IsMatch(first.Text)) return true;
+            // (a mark joined to the note's first word is one word that holds both: "1 Hi." is a whole note)
+            if (first.LeadingMark) return true;
+            if (line.Words.Count < 2) return false;
+            if (FootnoteSymbol.IsMatch(first.Text)) return true;
             var rest = line.Words.Skip(1).ToList();
             return Regex.IsMatch(first.Text, @"^\d{1,2}$")
                 && (first.Size < Median(rest.Select(w => w.Size)) * 0.9 || first.Baseline > Median(rest.Select(w => w.Baseline)) + line.Size * 0.12);
@@ -1827,7 +1846,7 @@ namespace Typedown.WinUI.Services.Conversion
 
         private static bool IsRepeated(Line line, HashSet<(string, int)> repeated, double bodySize)
         {
-            if (repeated.Count == 0 || line.TableMarkdown != null || line.RelY < 0) return false;
+            if (repeated.Count == 0 || line.TableMarkdown != null || line.RelY < 0 || IsFootnoteLike(line, bodySize)) return false;
             var text = RepeatKey(line, bodySize);
             var place = (int)Math.Round(line.RelY * 200);
             return repeated.Contains((text, place)) || repeated.Contains((text, place - 1)) || repeated.Contains((text, place + 1));

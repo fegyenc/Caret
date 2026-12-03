@@ -129,6 +129,14 @@ namespace Caret.ConverterTests
                 p.Text(1, 9, line.StartsWith("[", System.StringComparison.Ordinal) ? Left : Left + 12, y, line);
                 y -= 11;
             }
+            // a wrapped line with a gap in it that lines up with the gap of the next entry: two rows of a table to the eye
+            p.Text(1, 9, Left, y, "[4] Eve Loe. Counting in the dark. Made-up Letters,");
+            y -= 11;
+            p.Text(1, 9, Left + 12, y, "7:1-9,");
+            p.Text(1, 9, Left + 90, y, "2023.");
+            y -= 11;
+            p.Text(1, 9, Left, y, "[5] Fay Hoe.");
+            p.Text(1, 9, Left + 90, y, "A Quiet Year. Made-up Press, 2024.");
             return p;
         }
 
