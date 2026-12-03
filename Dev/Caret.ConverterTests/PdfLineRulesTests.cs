@@ -93,5 +93,141 @@ namespace Caret.ConverterTests
             Assert.Single(PdfConverter.TakeFootnotes(lines, 10));
             Assert.Equal(new[] { above, after }, lines);
         }
+
+        // --- Display formulas ---
+
+        private static WordBox M(WordBox w)
+        {
+            w.IsMath = true;
+            return w;
+        }
+
+        private static Line Row(params WordBox[] words) => new() { Page = 1, Words = words.ToList() };
+
+        [Fact]
+        public void A_second_numbered_formula_right_under_the_first_is_a_formula_of_its_own()
+        {
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("x", 100, 106, 10, 100)), Word("=", 110, 116, 10, 100), Word("1", 120, 126, 10, 100), Word("(1)", 130, 142, 10, 100)),
+                Row(M(Word("y", 100, 106, 10, 86)), Word("=", 110, 116, 10, 86), Word("2", 120, 126, 10, 86), Word("(2)", 130, 142, 10, 86)),
+            });
+            Assert.Equal(new[] { "x = 1 (1)", "y = 2 (2)" }, lines.Select(l => l.Text));
+        }
+
+        [Fact]
+        public void A_line_of_prose_that_ends_a_sentence_under_a_formula_stays_prose()
+        {
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 90, 96, 10, 100), Word("∑", 100, 112, 14, 97), M(Word("y", 116, 122, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(Word("as", 60, 70, 10, 86), M(Word("x", 73, 79, 10, 86)), Word("→", 82, 92, 10, 86), Word("0.", 95, 103, 10, 86)),
+            });
+            Assert.Equal(2, lines.Count);
+            Assert.Equal("as x → 0.", lines[1].Text);
+        }
+
+        [Fact]
+        public void Each_part_under_two_fractions_side_by_side_goes_with_the_part_above_it()
+        {
+            // the second denominator reaches a little under the first numerator: it still belongs to the second
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(Word("1", 100, 104, 7, 106), Word("2", 111, 115, 7, 106)),
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 88, 94, 10, 100), M(Word("z", 125, 131, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(M(Word("p", 99, 104, 7, 93)), M(Word("qr", 106, 120, 7, 93))),
+            });
+            var formula = Assert.Single(lines).Text;
+            Assert.Contains("1/p", formula);
+            Assert.Contains("2/qr", formula);
+        }
+
+        [Fact]
+        public void A_formula_numbered_and_with_a_relation_is_numbered_in_any_font()
+        {
+            // set in an ordinary font: no maths letters, the "=" says it is a formula
+            Assert.True(PdfConverter.IsNumberedEquation(new List<WordBox> { Word("x", 100, 106, 10, 100), Word("=", 110, 116, 10, 100), Word("2", 120, 126, 10, 100), Word("(1)", 300, 312, 10, 100) }));
+            Assert.False(PdfConverter.IsNumberedEquation(new List<WordBox> { Word("as", 100, 110, 10, 100), Word("in", 113, 120, 10, 100), Word("(2)", 123, 135, 10, 100) }));
+        }
+
+        [Fact]
+        public void Variation_selectors_go_after_a_maths_sign_only()
+        {
+            Assert.Equal("∑", PdfConverter.StripSignVariants("∑︁"));
+            Assert.Equal("♥︎", PdfConverter.StripSignVariants("♥︎"));
+        }
+
+        // --- Figures ---
+
+        [Fact]
+        public void A_figure_s_caption_joins_a_placeholder_of_its_own_page_only()
+        {
+            // page 2 ends with a figure without a caption; page 3 starts with the caption of the figure under it
+            var blocks = new List<string> { "[Figure]", "Figure 3: Quiet things by season.", "[Figure]" };
+            var pages = new List<int> { 2, 3, 3 };
+            PdfConverter.JoinFigureCaptions(blocks, pages);
+            Assert.Equal(new[] { "[Figure]", "[Figure 3: Quiet things by season.]" }, blocks);
+            Assert.Equal(new[] { 2, 3 }, pages);
+        }
+
+        [Fact]
+        public void A_short_sentence_and_a_lettered_caption_inside_a_chart_stay()
+        {
+            var words = new List<WordBox>();
+            void Text(double left, double baseline, double size, params string[] ws)
+            {
+                foreach (var w in ws)
+                {
+                    words.Add(Word(w, left, left + w.Length * size * 0.5, size, baseline));
+                    left += w.Length * size * 0.5 + size * 0.3;
+                }
+            }
+            // the page's text, around the chart, sets the size of the body
+            Text(56, 420, 10, "The", "page", "goes", "on", "about", "quiet", "things", "and", "how", "they", "are", "counted", "in", "every", "season", "of", "the", "year.");
+            // the chart (100..300 by 100..250): its numbers, its labels, a sentence and its caption, all small
+            foreach (var (n, y) in new[] { ("0", 120.0), ("25", 140.0), ("50", 160.0), ("75", 180.0), ("100", 240.0) }) Text(102, y, 7, n);
+            Text(150, 104, 7, "North", "region", "A", "B", "C", "D");
+            Text(150, 200, 7, "The", "model", "did", "not", "converge.");
+            Text(150, 230, 7, "Fig.", "2a:", "Trial", "results.");
+            var (gone, _) = PdfConverter.FigureWords(words, 100, 100, 300, 250);
+            Assert.NotNull(gone);
+            Assert.Contains(gone, w => w.Text == "North");
+            Assert.DoesNotContain(gone, w => w.Text is "converge." or "model" or "2a:" or "results.");
+        }
+
+        // --- Tables ---
+
+        [Fact]
+        public void Two_close_column_headings_each_over_its_own_column_are_not_one_heading_over_both()
+        {
+            var words = new List<WordBox>
+            {
+                // upper heading row: "Early count" over the first column, "Late count" over the second, 6 points apart
+                Word("Early", 102, 125, 10, 285), Word("count", 128, 158, 10, 285), Word("Late", 164, 190, 10, 285), Word("count", 193, 236, 10, 285),
+                Word("Name", 60, 80, 10, 274), Word("mean", 120, 140, 10, 274), Word("mean", 190, 210, 10, 274),
+                Word("North", 60, 85, 10, 255), Word("1.5", 122, 138, 10, 255), Word("2.5", 192, 208, 10, 255),
+                Word("South", 60, 85, 10, 240), Word("3.5", 122, 138, 10, 240), Word("4.5", 192, 208, 10, 240),
+            };
+            var top = new Rule { Left = 56, Right = 340, Y = 300 };
+            var bottom = new Rule { Left = 56, Right = 340, Y = 232 };
+            var rules = new List<Rule> { top, new Rule { Left = 56, Right = 340, Y = 268 }, bottom };
+            var table = PdfConverter.BuildRuledTable(words, rules, top, bottom);
+            Assert.NotNull(table);
+            Assert.StartsWith("| Name | Early count mean | Late count mean |", table.Line.TableMarkdown);
+        }
+
+        // --- Authors ---
+
+        [Fact]
+        public void Authors_with_the_affiliation_before_the_e_mail_and_no_bold_name_are_one_item_each()
+        {
+            var run = new List<Line>
+            {
+                Row(Word("Ann", 80, 96, 10, 700), Word("Doe", 98, 116, 10, 700), Word("Bob", 250, 266, 10, 700), Word("Roe", 268, 286, 10, 700)),
+                Row(Word("Quiet", 74, 98, 9, 688), Word("Institute", 100, 124, 9, 688), Word("Made-up", 236, 270, 9, 688), Word("University", 272, 302, 9, 688)),
+                Row(Word("ann@example.org", 70, 128, 9, 676), Word("bob@example.org", 240, 298, 9, 676)),
+            };
+            Assert.Equal(new[] { "Ann Doe, Quiet Institute, ann@example.org", "Bob Roe, Made-up University, bob@example.org" }, PdfConverter.AuthorCards(run));
+        }
     }
 }

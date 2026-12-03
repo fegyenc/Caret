@@ -69,6 +69,17 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_later_page_read_on_its_own_has_no_authors()
+        {
+            // page 3 has a line with an e-mail under it; read alone, it is still not the paper's first page
+            var page3 = DocumentConverter.Convert(Path.Combine(work, "paper.pdf"), new ConversionOptions { PdfPages = "3", ImageDirectory = Path.Combine(work, "images3"), ImageLinkPrefix = "images" })
+                .Markdown.Replace("\r\n", "\n");
+            Assert.Contains("help@example.org", page3);
+            Assert.DoesNotContain("- Support", page3);
+            Assert.DoesNotContain("- Page 3", page3);
+        }
+
+        [Fact]
         public void A_display_formula_is_one_line_with_its_fraction_and_the_limits_of_its_sum()
         {
             // it used to come out as "s = y i (1)" between loose lines "1", "n", "N" and "i=1"

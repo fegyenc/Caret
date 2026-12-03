@@ -206,6 +206,9 @@ namespace Caret.ConverterTests
                 p.Text(1, Body, Left, y, $"Page {number} {line}");
                 y -= Step;
             }
+            // a line and an e-mail under it, as a later page of a report may have: not an author
+            p.Text(1, Body, Left, y - Step, "Support");
+            p.Text(1, Body, Left, y - Step * 2, "help@example.org");
             return p;
         }
 
