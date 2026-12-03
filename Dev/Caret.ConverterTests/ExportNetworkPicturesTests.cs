@@ -9,6 +9,7 @@ namespace Caret.ConverterTests
     // another computer: just looking for \\server\share\x.png makes Windows send that computer the user's sign-in (Utilities/LocalFilePath.cs).
     // The picture is a real file reached through this PC's own admin share (\\127.0.0.1\C$\...), so before the fix it was read over the
     // network; now it is listed as missing (zip, Collect) or skipped (Word), and nothing connects. The same file by its drive path is the control.
+    // Where the admin share cannot be read (no file sharing, no admin rights) a missing picture proves nothing, so those tests are skipped.
     public class ExportNetworkPicturesTests : IDisposable
     {
         // a 1x1 PNG
@@ -39,7 +40,7 @@ namespace Caret.ConverterTests
 
         private string UncFileUri2 => "file:///%2F" + Unc.Substring(2).Replace('\\', '/');
 
-        [Fact]
+        [AdminShareFact]
         public void The_zip_export_lists_a_picture_on_a_network_path_as_missing_and_does_not_pack_it()
         {
             var markdown = $"![a]({UncFileUri})\n![b]({UncFileUri2})\n<img src=\"{Unc}\">\n";
@@ -49,7 +50,7 @@ namespace Caret.ConverterTests
             Assert.Equal(markdown, result.Markdown);
         }
 
-        [Fact]
+        [AdminShareFact]
         public void Collect_does_not_copy_a_picture_on_a_network_path()
         {
             var result = NotePackager.Collect($"![a]({UncFileUri})\n", note);
@@ -66,13 +67,36 @@ namespace Caret.ConverterTests
             Assert.Empty(result.Missing);
         }
 
-        [Fact]
+        [AdminShareFact]
         public void The_Word_export_skips_a_picture_on_a_network_path_and_keeps_the_local_one()
         {
             var path = Path.Combine(note, "out.docx");
             var result = WordExporter.ExportToFile($"![net]({UncFileUri})\n\n![net2]({UncFileUri2})\n\n<img src=\"{Unc}\">\n\n![local]({picture.Replace('\\', '/')})\n", path,
                 new WordExportOptions { BaseFolder = note });
             Assert.Equal(1, result.Pictures);
+        }
+    }
+
+    // A test that needs this PC's own admin share (\\127.0.0.1\C$): it is skipped, and says why, when the share cannot be read here. The
+    // check reads this test assembly through the share once (a connection to this PC only).
+    public sealed class AdminShareFactAttribute : FactAttribute
+    {
+        private static readonly Lazy<bool> Readable = new(() =>
+        {
+            try
+            {
+                var own = Path.GetFullPath(typeof(AdminShareFactAttribute).Assembly.Location);
+                return own.Length > 3 && own[1] == ':' && File.Exists(@"\\127.0.0.1\" + own[0] + "$" + own.Substring(2));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return false;
+            }
+        });
+
+        public AdminShareFactAttribute()
+        {
+            if (!Readable.Value) Skip = @"This PC's admin share (\\127.0.0.1\C$) cannot be read here, so a refused picture cannot be told from an unreachable one.";
         }
     }
 }
