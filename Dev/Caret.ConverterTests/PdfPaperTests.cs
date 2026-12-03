@@ -67,7 +67,17 @@ namespace Caret.ConverterTests
             });
             Assert.Equal("1 This", words[0].Text);
             Assert.True(words[0].LeadingMark);
-            Assert.True(PdfConverter.StartsWithMark(new Line { Words = words }));
+            var note = new Line { Page = 1, Words = words, RelY = 0.11 };
+            Assert.True(PdfConverter.StartsWithMark(note));
+
+            // and the note leaves the flow: a sentence above it on its page, the text going on at the top of the next page
+            var above = new Line { Page = 1, RelY = 0.3, Words = { Word("The", 56, 75, 10, 240), Word("sentence", 78, 118, 10, 240), Word("goes", 121, 145, 10, 240) } };
+            var after = new Line { Page = 2, RelY = 0.9, Words = { Word("on", 56, 68, 10, 700), Word("here.", 71, 95, 10, 700) } };
+            var lines = new List<Line> { above, note, after };
+            var notes = PdfConverter.TakeFootnotes(lines, 10);
+            Assert.Single(notes);
+            Assert.Same(note, Assert.Single(notes[0].Lines));
+            Assert.Equal(new[] { above, after }, lines);
         }
 
         [Fact]
