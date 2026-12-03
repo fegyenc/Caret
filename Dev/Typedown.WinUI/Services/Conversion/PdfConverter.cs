@@ -271,7 +271,8 @@ namespace Typedown.WinUI.Services.Conversion
 
                 // An entry of a reference list ("[1]", a gap, the authors) is not the first cell of a table. (The References heading may
                 // still be the paragraph being read: it is known only once written.)
-                var underReferences = inReferences || (paragraphKind is "h" or "h3" or "hc" && ReferencesHeading.IsMatch(paragraph.ToString().Trim()));
+                var headingPending = paragraphKind is "h" or "h3" or "hc" && paragraph.Length > 0;
+                var underReferences = headingPending ? ReferencesHeading.IsMatch(paragraph.ToString().Trim()) : inReferences;
                 var referenceEntry = underReferences && ReferenceEntry.IsMatch(line.Text);
 
                 // A table without rules: two or more consecutive lines split into the same number of aligned cells.
@@ -661,7 +662,8 @@ namespace Typedown.WinUI.Services.Conversion
             var largest = letters.Max(l => l.PointSize);
             var own = largest > 0 ? letters.Where(l => l.PointSize >= largest * 0.85).ToList() : letters;
             var baseline = Median(own.Select(l => l.StartBaseLine.Y));
-            var math = letters.Any(IsMathLetter);
+            // (maths is decided by the word's own letters: a raised maths-font ∗ after "authors" is still a footnote mark)
+            var math = own.Any(IsMathLetter);
             var size = Median(own.Select(l => l.PointSize));
             if (size <= 0) size = 10;
             var runs = new List<(int Script, string Text)>();
@@ -698,14 +700,14 @@ namespace Typedown.WinUI.Services.Conversion
         }
 
         // An index (script -1) or an exponent (+1) as linear text: "_s", "^xy", in braces when more of the word follows ("x_{ij}k").
-        // A raised mark of digits or signs after ordinary text or after punctuation (a footnote number, ∗, †: "denoted r.4") stays as it
-        // is; raised letters are an exponent, and so are raised digits after a number (10^6, which "106" would misread).
+        // A raised footnote mark (digits or ∗ † ‡ § ¶: "denoted r.4", "authors∗") stays as it is; anything else raised (letters, ⊥, ′,
+        // °, −) is an exponent, and so are raised digits after a maths letter or a short whole number (10^6, which "106" would misread;
+        // after a decimal, a version or a year, "2.1" then 19, they are a mark).
         private static string ScriptText(int script, string text, bool math, bool more, string before)
         {
-            // (a raised number after a short whole number is a power: 10^6, 2^0.39; after a decimal, a version or a year it is a
-            // footnote mark, "2.1" then 19; a raised † or ∗ after a number is a mark too)
-            var powerOfNumber = Regex.IsMatch(before, @"(^|[^\d.,])\d{1,3}$") && Regex.IsMatch(text, @"^[−–+-]?[\d.,]+$");
-            var mark = !text.Any(char.IsLetter) && ((!math && !powerOfNumber) || Regex.IsMatch(before, @"[.,;:!?)\]”""’]$"));
+            var markText = Regex.IsMatch(text, @"^[\d∗*†‡§¶,]+$");
+            var powerOfNumber = Regex.IsMatch(before, @"(^|[^\d.,])\d{1,3}$") && Regex.IsMatch(text, @"^[\d.,]+$");
+            var mark = markText && ((!math && !powerOfNumber) || Regex.IsMatch(before, @"[.,;:!?)\]”""’]$"));
             var marker = script < 0 ? "_" : script > 0 && !mark ? "^" : "";
             if (marker.Length == 0) return text;
             return marker + (more && text.Length > 1 ? "{" + text + "}" : text);
@@ -1001,7 +1003,7 @@ namespace Typedown.WinUI.Services.Conversion
                 if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
                     && Math.Abs(offset) < lineSize * 0.6 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
                 {
-                    var math = last.IsMath || word.IsMath;
+                    var math = last.IsMath; // (by the word it follows, not by the raised sign)
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
                     var more = next != null && next.Left - word.Right < lineSize * 0.05;
                     last.Text += ScriptText(Math.Sign(offset), word.Text, math, more, last.Text);
