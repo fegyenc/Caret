@@ -44,6 +44,10 @@ namespace Typedown.WinUI.Services.Conversion
             // The advance of one letter, which in monospaced type is the width of a character.
             public double Advance;
             public string Uri;
+            // Where the word's letters of its own size stand (a subscript sits lower, a superscript higher).
+            public double Baseline;
+            // Set in a maths font or with maths letters (𝑇, 𝐾): a raised letter after it is an exponent or an index, not a footnote mark.
+            public bool IsMath;
             public double Center => (Top + Bottom) / 2;
             public double Height => Math.Max(Top - Bottom, 0.1);
         }
@@ -92,6 +96,10 @@ namespace Typedown.WinUI.Services.Conversion
         {
             public double Left, Right, Y;
         }
+
+        // A reference list's heading, and an entry of it ("[12] Author..."; "[3]" alone in the text is a citation, not an entry).
+        private static readonly Regex ReferencesHeading = new(@"^(\d+(\.\d+)*\.?\s+)?(References|Bibliography|Literature|Works cited|Referencias|Bibliografía|Références|Bibliographie|Referências|Bibliografia|Literatura|Literatur)\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex ReferenceEntry = new(@"^\[\d{1,4}\]\s*\S", RegexOptions.Compiled);
 
         private static readonly Regex NumberedMarker = new(@"^\(?\d{1,3}[.)]$", RegexOptions.Compiled);
         private static readonly Regex ContentsEntry = new(@"^(.*?\S)\s*(?:\.\s*){3,}\s*(\d{1,4}|[ivxlcdm]{1,6})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -159,6 +167,10 @@ namespace Typedown.WinUI.Services.Conversion
             var repeated = RepeatedEdgeText(lines, pageCount, bodySize);
             lines = lines.Where(l => !(IsRepeated(l, repeated, bodySize) || (l.IsEdge && Regex.IsMatch(l.Text, @"^(page\s*)?\d+(\s*(/|of|sur|de)\s*\d+)?$", RegexOptions.IgnoreCase)))).ToList();
 
+            // Footnotes come out of the flow of the text: at the bottom of a column they would land in the middle of a sentence that
+            // goes on in the next column ("satisficing, ∗ Corresponding authors. acquiescence"). Each is written before the next heading.
+            var footnotes = TakeFootnotes(lines, bodySize);
+
             var lineStep = Median(lines.Zip(lines.Skip(1), (a, b) => (a, b))
                 .Where(p => p.a.TableMarkdown == null && p.b.TableMarkdown == null && p.a.Page == p.b.Page && Math.Abs(p.a.Size - bodySize) < 0.6 && Math.Abs(p.b.Size - bodySize) < 0.6 && p.a.Bottom > p.b.Bottom)
                 .Select(p => p.a.Bottom - p.b.Bottom).Where(d => d > 0 && d < bodySize * 3).DefaultIfEmpty(bodySize * 1.2));
@@ -176,6 +188,7 @@ namespace Typedown.WinUI.Services.Conversion
             Line previous = null;
             string openLink = null; // the web address whose text carried on from the line before
             double? listBase = null; // the left edge of the bullet list being read (nesting is measured from it, not from the page)
+            var inReferences = false; // under a "References" heading: each "[12] Author..." is an entry of its own
 
             void Flush()
             {
@@ -184,6 +197,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var text = paragraphKind == "li" ? paragraph.ToString().TrimEnd() : paragraph.ToString().Trim();
                 // A long run of sentences set a little larger or in bold (a notice at the top of a paper) is text, not a heading.
                 if ((paragraphKind == "h" || paragraphKind == "h3") && text.Length > 120 && text.EndsWith('.')) paragraphKind = "p";
+                if (paragraphKind is "h" or "h3" or "hc") inReferences = ReferencesHeading.IsMatch(text);
                 blocks.Add(paragraphKind switch
                 {
                     "h" => new string('#', HeadingRank(paragraphSize)) + " " + Plain(text),
@@ -194,6 +208,24 @@ namespace Typedown.WinUI.Services.Conversion
                 });
                 paragraph.Clear();
                 paragraphKind = null;
+            }
+
+            // The footnotes that stood before line `upTo`, each as a paragraph of its own.
+            var footnoteNext = 0;
+            void WriteFootnotes(int upTo)
+            {
+                for (; footnoteNext < footnotes.Count && footnotes[footnoteNext].Before <= upTo; footnoteNext++)
+                {
+                    var note = new StringBuilder();
+                    string noteLink = null;
+                    foreach (var noteLine in footnotes[footnoteNext].Lines)
+                    {
+                        var text = Markup(noteLine.Words, ref noteLink, runIn: false);
+                        if (note.Length == 0) note.Append(text);
+                        else JoinLine(note, text, vocabulary);
+                    }
+                    blocks.Add(MarkdownText.EscapeBlockStart(note.ToString().Trim()));
+                }
             }
 
             for (var i = 0; i < lines.Count; i++)
@@ -282,6 +314,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var first = line.Words[0];
                 var isBullet = IsBulletMarker(first) && line.Words.Count > 1;
                 var isNumbered = NumberedMarker.IsMatch(first.Text) && line.Words.Count > 1 && kind == "p";
+                var isReference = inReferences && kind == "p" && ReferenceEntry.IsMatch(line.Text);
                 // A flow break: a new page, or a jump back up to the top of the next column.
                 var flowBreak = previous != null && (previous.Page != line.Page || line.Bottom > previous.Bottom);
                 var gap = previous != null && !flowBreak ? previous.Bottom - line.Bottom : double.MaxValue;
@@ -290,7 +323,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var continuesOverPage = flowBreak && kind == "p" && (paragraphKind == "p" || paragraphKind == "li")
                     && !Regex.IsMatch(paragraph.ToString().TrimEnd(), @"[.!?:;»""”)]$") && char.IsLower(line.Text[0]);
                 var newParagraph = previous == null || paragraphKind == null
-                    || isBullet || isNumbered || (kind == "p" && SubsectionNumber.IsMatch(line.Text))
+                    || isBullet || isNumbered || isReference || (kind == "p" && SubsectionNumber.IsMatch(line.Text))
                     || kind != (paragraphKind == "li" ? "p" : paragraphKind)
                     || Math.Abs(line.Size - previous.Size) > bodySize * 0.12
                     || (gap > lineStep * Math.Max(1, line.Size / bodySize) * 1.45 && !continuesOverPage);
@@ -299,6 +332,9 @@ namespace Typedown.WinUI.Services.Conversion
                 {
                     var continuesList = paragraphKind == "li";
                     Flush();
+                    if (kind != "p") WriteFootnotes(i);
+                    // (the heading over the first entry is known only once it is written)
+                    isReference = inReferences && kind == "p" && ReferenceEntry.IsMatch(line.Text);
                     openLink = null;
                     if (isBullet || isNumbered)
                     {
@@ -307,6 +343,12 @@ namespace Typedown.WinUI.Services.Conversion
                         var level = isBullet ? (int)Math.Clamp(Math.Round((first.Left - listBase.Value) / 18.0), 0, 3) : 0;
                         var marker = isBullet ? "-" : Regex.Match(first.Text, @"\d+").Value + (first.Text.EndsWith(')') ? ")" : ".");
                         paragraph.Append(new string(' ', 2 * level)).Append(marker).Append(' ').Append(Markup(line.Words.Skip(1).ToList(), ref openLink, runIn: false));
+                        paragraphKind = "li";
+                    }
+                    else if (isReference)
+                    {
+                        listBase = null;
+                        paragraph.Append("- ").Append(Markup(line.Words, ref openLink, runIn: false));
                         paragraphKind = "li";
                     }
                     else if (kind == "p")
@@ -330,6 +372,7 @@ namespace Typedown.WinUI.Services.Conversion
                 previous = line;
             }
             Flush();
+            WriteFootnotes(int.MaxValue);
 
             var sb = new StringBuilder();
             for (var i = 0; i < blocks.Count; i++)
@@ -583,25 +626,82 @@ namespace Typedown.WinUI.Services.Conversion
 
         private static WordBox Box(List<Letter> letters)
         {
-            var size = Median(letters.Select(l => l.PointSize));
+            // Letters smaller than the word's own and set lower or higher are an index or an exponent (𝑇 with "LLM" below it): they
+            // are written after "_" or "^" (T_LLM, K^xy), and the word keeps the size and place of its own letters, so it stays on
+            // its line. A raised footnote mark is written as it is (ScriptText).
+            var largest = letters.Max(l => l.PointSize);
+            var own = largest > 0 ? letters.Where(l => l.PointSize >= largest * 0.85).ToList() : letters;
+            var baseline = Median(own.Select(l => l.StartBaseLine.Y));
+            var math = letters.Any(IsMathLetter);
+            var size = Median(own.Select(l => l.PointSize));
             if (size <= 0) size = 10;
-            var bottom = letters.Min(l => l.GlyphRectangle.Bottom);
-            var top = letters.Max(l => l.GlyphRectangle.Top);
+            var runs = new List<(int Script, string Text)>();
+            foreach (var letter in letters)
+            {
+                var offset = letter.StartBaseLine.Y - baseline;
+                var script = largest > 0 && letter.PointSize < largest * 0.85 && Math.Abs(offset) > largest * 0.12 && Math.Abs(offset) < largest * 0.6 ? Math.Sign(offset) : 0;
+                if (runs.Count > 0 && runs[^1].Script == script) runs[^1] = (script, runs[^1].Text + letter.Value);
+                else runs.Add((script, letter.Value));
+            }
+            var text = new StringBuilder();
+            for (var i = 0; i < runs.Count; i++)
+                text.Append(i == 0 ? runs[i].Text : ScriptText(runs[i].Script, runs[i].Text, math, i < runs.Count - 1, text.ToString()));
+            var bottom = own.Min(l => l.GlyphRectangle.Bottom);
+            var top = own.Max(l => l.GlyphRectangle.Top);
             // Some fonts (maths italics, a decimal point) report a glyph with no height: size it from the type size, on the
             // baseline, so it overlaps the line it stands in.
             if (top - bottom < size * 0.3) top = bottom + size * 0.72;
             return new WordBox
             {
-                Text = Unligature(string.Concat(letters.Select(l => l.Value)).Trim()),
+                Text = MathLetters(Unligature(text.ToString().Trim())),
                 Left = letters.Min(l => l.GlyphRectangle.Left),
                 Right = letters.Max(l => l.GlyphRectangle.Right),
                 Top = top,
                 Bottom = bottom,
                 Size = size,
+                Baseline = baseline,
+                IsMath = math,
                 Bold = letters.Count(l => IsBoldFont(l.FontName)) * 2 > letters.Count,
                 Mono = letters.Count(l => IsMonoFont(l.FontName)) * 2 > letters.Count,
                 Advance = Median(letters.Select(l => l.EndBaseLine.X - l.StartBaseLine.X)),
             };
+        }
+
+        // An index (script -1) or an exponent (+1) as linear text: "_s", "^xy", in braces when more of the word follows ("x_{ij}k").
+        // A raised mark of digits or signs after ordinary text or after punctuation (a footnote number, ∗, †: "denoted r.4") stays as it
+        // is; raised letters are an exponent, and so are raised digits after a number (10^6, which "106" would misread).
+        private static string ScriptText(int script, string text, bool math, bool more, string before)
+        {
+            var afterNumber = before.Length > 0 && char.IsDigit(before[^1]);
+            var mark = !text.Any(char.IsLetter) && ((!math && !afterNumber) || Regex.IsMatch(before, @"[.,;:!?)\]”""’]$"));
+            var marker = script < 0 ? "_" : script > 0 && !mark ? "^" : "";
+            if (marker.Length == 0) return text;
+            return marker + (more && text.Length > 1 ? "{" + text + "}" : text);
+        }
+
+        private static readonly Regex MathFont = new(@"Math|CMMI|CMSY|CMEX|MSBM|MSAM|txmi|txsy|txex|rtxmi|STIX", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static bool IsMathLetter(Letter letter) =>
+            MathFont.IsMatch(letter.FontName ?? "") || (letter.Value.Length == 2 && char.IsSurrogatePair(letter.Value[0], letter.Value[1])
+                && char.ConvertToUtf32(letter.Value[0], letter.Value[1]) is >= 0x1D400 and <= 0x1D7FF);
+
+        // The maths alphabet (𝑇, 𝐾, 𝜌: italic, bold, script letters of U+1D400 to U+1D7FF) as ordinary letters, which read and search
+        // as the same letter: T, K, ρ.
+        private static string MathLetters(string text)
+        {
+            if (!text.Any(char.IsSurrogate)) return text;
+            var sb = new StringBuilder(text.Length);
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1]) && char.ConvertToUtf32(text[i], text[i + 1]) is >= 0x1D400 and <= 0x1D7FF)
+                {
+                    sb.Append(text.Substring(i, 2).Normalize(NormalizationForm.FormKC));
+                    i++;
+                    continue;
+                }
+                sb.Append(text[i]);
+            }
+            return sb.ToString();
         }
 
         // Links to web addresses (and e-mail): the words they cover carry the address. Links inside the document
@@ -815,15 +915,56 @@ namespace Typedown.WinUI.Services.Conversion
                     var overlap = Math.Min(x.Core.Top, word.Top) - Math.Max(x.Core.Bottom, word.Bottom);
                     return overlap >= 0.5 * Math.Min(x.Core.Height, word.Height);
                 });
+                // A smaller word (an exponent, an index, a footnote mark) whose middle is inside a line belongs to it, even when the
+                // line's core is a tall glyph that it overlaps too little ("=" in a maths font reaches above the letters).
+                if (index < 0 && word.Text.Length > 0)
+                    index = lines.Select((x, i) => (x, i))
+                        .Where(p => word.Size < p.x.Core.Size * 0.85 && word.Center >= p.x.Line.Bottom - p.x.Core.Size * 0.25 && word.Center <= p.x.Line.Top + p.x.Core.Size * 0.25)
+                        .OrderBy(p => Math.Abs((p.x.Line.Top + p.x.Line.Bottom) / 2 - word.Center)).Select(p => p.i).DefaultIfEmpty(-1).First();
                 if (index >= 0) lines[index].Line.Words.Add(word);
                 else lines.Add((word, new Line { Page = pageNumber, Words = { word } }));
             }
             foreach (var (_, line) in lines)
             {
                 line.Words.Sort((a, b) => a.Left.CompareTo(b.Left));
-                line.Words = MergeTouching(line.Words);
+                line.Words = MergeTouching(AttachScripts(line.Words));
             }
             return lines.Select(x => x.Line).OrderByDescending(l => l.Top).ToList();
+        }
+
+        // A smaller word set lower or higher than its line, right after a word, is that word's index or exponent ("K" then a
+        // raised "xy"): it is written onto the word (K^xy, p_s), so it does not stand apart in the sentence.
+        private static List<WordBox> AttachScripts(List<WordBox> sorted)
+        {
+            if (sorted.Count < 2) return sorted;
+            var lineSize = Median(sorted.Where(w => w.Text.Length > 0).SelectMany(w => Enumerable.Repeat(w.Size, Math.Max(1, w.Text.Length))));
+            if (lineSize <= 0) return sorted;
+            var own = sorted.Where(w => w.Size >= lineSize * 0.85 && w.Text.Length > 0).ToList();
+            if (own.Count == 0) return sorted;
+            var baseline = Median(own.Select(w => w.Baseline));
+            var result = new List<WordBox>();
+            for (var i = 0; i < sorted.Count; i++)
+            {
+                var word = sorted[i];
+                var last = result.Count > 0 ? result[^1] : null;
+                var offset = word.Baseline - baseline;
+                var gap = last == null ? double.MaxValue : word.Left - last.Right;
+                // (within half a line: further down is the next line of a table cell, set a little smaller, not an index; and smaller than
+                // the word it follows: two small words side by side in a table heading are words)
+                if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
+                    && Math.Abs(offset) < lineSize * 0.6 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
+                {
+                    var math = last.IsMath || word.IsMath;
+                    var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
+                    var more = next != null && next.Left - word.Right < lineSize * 0.05;
+                    last.Text += ScriptText(Math.Sign(offset), word.Text, math, more, last.Text);
+                    last.Right = Math.Max(last.Right, word.Right);
+                    last.IsMath = math;
+                    continue;
+                }
+                result.Add(word);
+            }
+            return result;
         }
 
         // Pieces that touch with no space between them are one word: a number set in three fonts ("+78" "." "0"),
@@ -1002,7 +1143,7 @@ namespace Typedown.WinUI.Services.Conversion
                 || (inside.Count >= 7 && lines.Any(l => l.Words.Count >= 7 && CellCount(l) <= 1));
         }
 
-        private static WordBox Clone(WordBox w) => new() { Text = w.Text, Left = w.Left, Right = w.Right, Top = w.Top, Bottom = w.Bottom, Size = w.Size, Bold = w.Bold, Mono = w.Mono, Advance = w.Advance, Uri = w.Uri };
+        private static WordBox Clone(WordBox w) => new() { Text = w.Text, Left = w.Left, Right = w.Right, Top = w.Top, Bottom = w.Bottom, Size = w.Size, Bold = w.Bold, Mono = w.Mono, Advance = w.Advance, Uri = w.Uri, Baseline = w.Baseline, IsMath = w.IsMath };
 
         private static int CellCount(Line line)
         {
@@ -1555,7 +1696,9 @@ namespace Typedown.WinUI.Services.Conversion
         {
             var repeated = new HashSet<(string, int)>();
             if (pageCount < 3) return repeated;
-            var needed = Math.Max(3, (pageCount + 1) / 2);
+            // A paper's headers take turns: the authors on even pages, the title on odd pages (and none on the first), so each is on a
+            // little under half of the pages: 13 of 28.
+            var needed = Math.Max(3, (int)Math.Ceiling(pageCount * 0.4));
             var pages = new Dictionary<(string, int), HashSet<int>>();
             foreach (var l in lines.Where(l => l.TableMarkdown == null && l.RelY >= 0 && l.Text.Length >= 3))
             {
@@ -1573,6 +1716,65 @@ namespace Typedown.WinUI.Services.Conversion
             }
             return repeated;
         }
+
+        // A footnote: smaller lines at the bottom of a column, under the text, starting with a mark (∗, †, a raised number) and followed
+        // by a jump to the next column or page. They are taken out of `lines`; each comes back with the index of the line it stood before.
+        private static readonly Regex FootnoteSymbol = new(@"^[∗*†‡§¶]", RegexOptions.Compiled);
+
+        private static List<(int Before, List<Line> Lines)> TakeFootnotes(List<Line> lines, double bodySize)
+        {
+            var result = new List<(int Before, List<Line> Lines)>();
+            var kept = new List<Line>();
+            for (var k = 0; k < lines.Count; k++)
+            {
+                var line = lines[k];
+                if (k > 0 && IsFootnoteStart(lines[k - 1], line, bodySize))
+                {
+                    var end = k;
+                    while (end + 1 < lines.Count && IsFootnoteMore(lines[end], lines[end + 1], bodySize)) end++;
+                    // the bottom of the column: what follows is on the next page, or back up at the top of the next column
+                    var after = end + 1 < lines.Count ? lines[end + 1] : null;
+                    if (after == null || after.Page != lines[end].Page || after.Bottom > lines[end].Bottom)
+                    {
+                        // two notes one under the other are two paragraphs
+                        foreach (var noteLine in lines.GetRange(k, end - k + 1))
+                        {
+                            if (result.Count == 0 || result[^1].Before != kept.Count || StartsWithMark(noteLine)) result.Add((kept.Count, new List<Line>()));
+                            result[^1].Lines.Add(noteLine);
+                        }
+                        k = end;
+                        continue;
+                    }
+                }
+                kept.Add(line);
+            }
+            if (result.Count > 0)
+            {
+                lines.Clear();
+                lines.AddRange(kept);
+            }
+            return result;
+        }
+
+        private static bool IsFootnoteStart(Line before, Line line, double bodySize) =>
+            line.TableMarkdown == null && before.TableMarkdown == null && line.RelY >= 0 && line.RelY <= 0.35 && line.Words.Count >= 2
+            && line.Size <= bodySize * 0.9 && before.Page == line.Page && before.Size >= bodySize * 0.95 && before.Bottom > line.Top
+            && !CaptionStart.IsMatch(line.Text) && StartsWithMark(line);
+
+        // A note's mark: ∗, †, ‡, §, ¶, or a number set smaller than the note's text or above its baseline.
+        private static bool StartsWithMark(Line line)
+        {
+            if (line.TableMarkdown != null || line.Words.Count < 2) return false;
+            var first = line.Words[0];
+            if (FootnoteSymbol.IsMatch(first.Text)) return true;
+            var rest = line.Words.Skip(1).ToList();
+            return Regex.IsMatch(first.Text, @"^\d{1,2}$")
+                && (first.Size < Median(rest.Select(w => w.Size)) * 0.9 || first.Baseline > Median(rest.Select(w => w.Baseline)) + line.Size * 0.12);
+        }
+
+        private static bool IsFootnoteMore(Line last, Line line, double bodySize) =>
+            line.TableMarkdown == null && line.Page == last.Page && line.Size <= bodySize * 0.9 && line.Bottom < last.Bottom
+            && last.Bottom - line.Top < bodySize * 1.5 && !CaptionStart.IsMatch(line.Text);
 
         private static bool IsRepeated(Line line, HashSet<(string, int)> repeated, double bodySize)
         {
