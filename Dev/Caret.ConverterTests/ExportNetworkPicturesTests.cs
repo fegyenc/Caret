@@ -40,9 +40,15 @@ namespace Caret.ConverterTests
 
         private string UncFileUri2 => "file:///%2F" + Unc.Substring(2).Replace('\\', '/');
 
+        // The test's own picture must be readable through the share (the test reads it, not the export): otherwise "missing" would
+        // not tell a refused picture from an unreachable one, so the test fails instead of passing for nothing.
+        private void RequireReadableThroughShare() =>
+            Assert.True(File.Exists(Unc), "The test picture cannot be read through " + Unc + ", so this test would prove nothing here.");
+
         [AdminShareFact]
         public void The_zip_export_lists_a_picture_on_a_network_path_as_missing_and_does_not_pack_it()
         {
+            RequireReadableThroughShare();
             var markdown = $"![a]({UncFileUri})\n![b]({UncFileUri2})\n<img src=\"{Unc}\">\n";
             var result = NotePackager.Pack(markdown, note);
             Assert.Empty(result.Pictures);
@@ -53,6 +59,7 @@ namespace Caret.ConverterTests
         [AdminShareFact]
         public void Collect_does_not_copy_a_picture_on_a_network_path()
         {
+            RequireReadableThroughShare();
             var result = NotePackager.Collect($"![a]({UncFileUri})\n", note);
             Assert.Equal(0, result.Copied);
             Assert.Single(result.Missing);
@@ -70,6 +77,7 @@ namespace Caret.ConverterTests
         [AdminShareFact]
         public void The_Word_export_skips_a_picture_on_a_network_path_and_keeps_the_local_one()
         {
+            RequireReadableThroughShare();
             var path = Path.Combine(note, "out.docx");
             var result = WordExporter.ExportToFile($"![net]({UncFileUri})\n\n![net2]({UncFileUri2})\n\n<img src=\"{Unc}\">\n\n![local]({picture.Replace('\\', '/')})\n", path,
                 new WordExportOptions { BaseFolder = note });
