@@ -171,6 +171,10 @@ namespace Typedown.WinUI.Services.Conversion
             // goes on in the next column ("satisficing, ∗ Corresponding authors. acquiescence"). Each is written before the next heading.
             var footnotes = TakeFootnotes(lines, bodySize);
 
+            // The front matter of a paper: the lines of its first page before the abstract (or the introduction), where the authors are.
+            var frontMatterEnd = lines.Count == 0 ? 0 : lines.FindIndex(l => l.Page != lines[0].Page || FrontMatterEnd.IsMatch(l.Text));
+            if (frontMatterEnd < 0) frontMatterEnd = lines.Count;
+
             var lineStep = Median(lines.Zip(lines.Skip(1), (a, b) => (a, b))
                 .Where(p => p.a.TableMarkdown == null && p.b.TableMarkdown == null && p.a.Page == p.b.Page && Math.Abs(p.a.Size - bodySize) < 0.6 && Math.Abs(p.b.Size - bodySize) < 0.6 && p.a.Bottom > p.b.Bottom)
                 .Select(p => p.a.Bottom - p.b.Bottom).Where(d => d > 0 && d < bodySize * 3).DefaultIfEmpty(bodySize * 1.2));
@@ -252,6 +256,27 @@ namespace Typedown.WinUI.Services.Conversion
                     blocks.Add("- " + Plain(contents.Groups[1].Value) + " … " + contents.Groups[2].Value);
                     previous = line;
                     continue;
+                }
+
+                // The authors of a paper, set in columns on its first page before the abstract (AuthorCards); their names may be a little
+                // larger than the text, the title much larger.
+                if (i < frontMatterEnd && line.Size < bodySize * 1.4)
+                {
+                    var end = i;
+                    bool Joins(Line a, Line b) => b.TableMarkdown == null && b.Page == a.Page && b.Bottom < a.Bottom && a.Bottom - b.Top < lineStep * 2.5
+                        && b.Size < bodySize * 1.4 && b.Words.Count < 12;
+                    while (end + 1 < frontMatterEnd && Joins(lines[end], lines[end + 1])) end++;
+                    var run = lines.GetRange(i, end - i + 1);
+                    var cards = run.Count >= 2 && run.Any(l => l.Text.Contains('@')) ? AuthorCards(run) : null;
+                    if (cards != null)
+                    {
+                        Flush();
+                        openLink = null;
+                        foreach (var card in cards) blocks.Add("- " + Plain(card));
+                        i = end;
+                        previous = null;
+                        continue;
+                    }
                 }
 
                 // Code: lines in a monospaced font, with the indentation they have on the page.
@@ -1978,6 +2003,64 @@ namespace Typedown.WinUI.Services.Conversion
         }
 
         // A line split into cells where the space between words is much wider than a normal space.
+        // --- The authors on a paper's first page ---
+
+        private static readonly Regex FrontMatterEnd = new(@"^(\d+\.?\s+)?(Abstract|Keywords|Introduction|Resumen|Introducción|Résumé|Introduction|Resumo|Introdução|Streszczenie|Wstęp)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // An author block set in columns (each author's name, e-mail and affiliation stacked under each other, two or three authors side
+        // by side, as ACM and IEEE papers do): read line by line it mixes the authors ("### Name Name Name", then their e-mails, then
+        // their affiliations, or small tables). The cells of the lines are grouped into columns by their centres; in each column an
+        // author starts at a bold cell (the name), or, when nothing is bold, at the cell right above an e-mail; each author becomes one
+        // item: "Name, e-mail, affiliation". Null when the lines are not such a block (no e-mail stacked under a name).
+        private static List<string> AuthorCards(List<Line> run)
+        {
+            var cells = new List<(double Left, double Right, double Top, bool Bold, string Text)>();
+            foreach (var line in run)
+            {
+                var gapLimit = Math.Max(10, line.Size * 1.8);
+                var current = new List<WordBox> { line.Words[0] };
+                void Add() => cells.Add((current.Min(w => w.Left), current.Max(w => w.Right), line.Top,
+                    current.Sum(w => w.Bold ? w.Text.Length : 0) * 2 > current.Sum(w => w.Text.Length), string.Join(" ", current.Select(w => w.Text))));
+                for (var i = 1; i < line.Words.Count; i++)
+                {
+                    if (line.Words[i].Left - line.Words[i - 1].Right > gapLimit) { Add(); current = new List<WordBox>(); }
+                    current.Add(line.Words[i]);
+                }
+                Add();
+            }
+            if (!cells.Any(c => c.Text.Contains('@'))) return null;
+            // columns: cells whose centres are within 30 points of each other
+            var columns = new List<List<(double Left, double Right, double Top, bool Bold, string Text)>>();
+            foreach (var cell in cells.OrderBy(c => (c.Left + c.Right) / 2))
+            {
+                var centre = (cell.Left + cell.Right) / 2;
+                var column = columns.FirstOrDefault(col => Math.Abs(col.Average(c => (c.Left + c.Right) / 2) - centre) < 30);
+                if (column == null) columns.Add(column = new());
+                column.Add(cell);
+            }
+            var cards = new List<(double Top, double Left, List<string> Parts)>();
+            foreach (var column in columns)
+            {
+                var stack = column.OrderByDescending(c => c.Top).ToList();
+                var anyBold = stack.Any(c => c.Bold);
+                List<string> card = null;
+                for (var k = 0; k < stack.Count; k++)
+                {
+                    var starts = anyBold ? stack[k].Bold && (k == 0 || !stack[k - 1].Bold)
+                        : k + 1 < stack.Count && stack[k + 1].Text.Contains('@') && !stack[k].Text.Contains('@');
+                    if (card == null || starts)
+                    {
+                        card = new List<string>();
+                        cards.Add((stack[k].Top, stack[k].Left, card));
+                    }
+                    card.Add(stack[k].Text);
+                }
+            }
+            // every author has a name and at least an e-mail or an affiliation, and the e-mails are under names, not beside them
+            if (cards.Count == 0 || cards.Any(c => c.Parts.Count < 2) || !cards.Any(c => c.Parts.Skip(1).Any(p => p.Contains('@')))) return null;
+            return cards.OrderByDescending(c => Math.Round(c.Top)).ThenBy(c => c.Left).Select(c => string.Join(", ", c.Parts)).ToList();
+        }
+
         private static List<(double Left, string Text)> Cells(Line line)
         {
             var cells = new List<(double Left, string Text)>();

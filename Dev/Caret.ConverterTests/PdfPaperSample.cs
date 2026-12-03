@@ -68,7 +68,17 @@ namespace Caret.ConverterTests
         private static Page FirstPage()
         {
             var p = new Page();
-            p.Text(2, 16, 56, 760, Title);
+            p.Text(2, 16, 56, 772, Title);
+            // three authors side by side, each with the name (bold), the e-mail and the affiliation under each other
+            foreach (var (name, mail, place, x) in new[]
+            {
+                ("Ann Doe", "ann@example.org", "Quiet Institute", 80.0),
+                ("Bob Roe", "bob@example.org", "Made-up University", 165.0),
+                ("Cy Poe", "cy@example.org", "Quiet Institute", 252.0),
+            })
+            {
+                p.Text(2, 11, x, 754, name).Text(1, 8, x - 8, 743, mail).Text(1, 8, x - 8, 733, place);
+            }
             p.Text(2, 12, Left, 720, "1 Introduction");
             var left = new[]
             {

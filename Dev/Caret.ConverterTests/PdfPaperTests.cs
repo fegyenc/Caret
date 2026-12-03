@@ -54,6 +54,13 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void Authors_set_side_by_side_are_one_item_each_with_their_e_mail_and_affiliation()
+        {
+            // it used to be "### Ann Doe Bob Roe Cy Poe", then a line of the three e-mails, then one of the three affiliations
+            Assert.Contains("- Ann Doe, ann@example.org, Quiet Institute\n- Bob Roe, bob@example.org, Made-up University\n- Cy Poe, cy@example.org, Quiet Institute", markdown);
+        }
+
+        [Fact]
         public void A_display_formula_is_one_line_with_its_fraction_and_the_limits_of_its_sum()
         {
             // it used to come out as "s = y i (1)" between loose lines "1", "n", "N" and "i=1"
