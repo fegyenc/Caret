@@ -319,6 +319,8 @@ namespace Typedown.WinUI.Services.Conversion
 
                 // A heading set in capitals or small capitals at the size of the text ("1 INTRODUCTION"): short, alone on its lines.
                 if (kind == "p" && IsCapitalsHeading(line, previous, lineStep, next)) kind = "hc";
+                // an entry of a reference list is never a heading, even set in bold ("[1] Smith, Example paper")
+                if (referenceEntry) kind = "p";
 
                 var first = line.Words[0];
                 var isBullet = IsBulletMarker(first) && line.Words.Count > 1;
