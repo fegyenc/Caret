@@ -1769,7 +1769,7 @@ namespace Typedown.WinUI.Services.Conversion
         // by a jump to the next column or page. They are taken out of `lines`; each comes back with the index of the line it stood before.
         private static readonly Regex FootnoteSymbol = new(@"^[∗*†‡§¶]", RegexOptions.Compiled);
 
-        private static List<(int Before, List<Line> Lines)> TakeFootnotes(List<Line> lines, double bodySize)
+        internal static List<(int Before, List<Line> Lines)> TakeFootnotes(List<Line> lines, double bodySize)
         {
             var result = new List<(int Before, List<Line> Lines)>();
             var kept = new List<Line>();
