@@ -100,6 +100,10 @@ namespace Typedown.WinUI.Services.Export
                     if (string.IsNullOrEmpty(options.BaseFolder)) return null;
                     path = Path.Combine(options.BaseFolder, path);
                 }
+                // only this computer's drives, or the share the note itself is on: just looking for \\server\share\x.png makes Windows
+                // send that computer the user's sign-in (Utilities/LocalFilePath.cs). A refused picture is skipped like a missing one.
+                path = LocalFilePath.ForLink(path, options.BaseFolder);
+                if (path == null) return null;
                 var file = new FileInfo(path);
                 return file.Exists && file.Length <= LargestPicture ? File.ReadAllBytes(path) : null;
             }

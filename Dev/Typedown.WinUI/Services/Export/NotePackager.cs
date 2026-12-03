@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Typedown.WinUI.Utilities;
 
 namespace Typedown.WinUI.Services.Export
 {
@@ -195,7 +196,9 @@ namespace Typedown.WinUI.Services.Export
         private static string Decode(string text) => text.Contains('%') ? Uri.UnescapeDataString(text) : text;
 
         // The file a destination points at on this PC: `isLocal` false for a web address or a data: picture; null (with isLocal true) when the
-        // file is not there.
+        // file is not there, or when it is on another computer: a network path (\\server\share\x.png, file:///%5Cserver...) is looked for
+        // only on the share the note itself is on (LocalFilePath.ForLink), because just looking makes Windows send that computer the user's
+        // sign-in. A refused picture is listed as missing and its link is left as it is.
         private static string LocalFile(string destination, string noteFolder, out bool isLocal)
         {
             isLocal = true;
@@ -219,6 +222,7 @@ namespace Typedown.WinUI.Services.Export
                 {
                     var full = Path.IsPathRooted(candidate) ? Path.GetFullPath(candidate)
                         : string.IsNullOrEmpty(noteFolder) ? null : Path.GetFullPath(Path.Combine(noteFolder, candidate));
+                    full = LocalFilePath.ForLink(full, noteFolder);
                     if (full != null && File.Exists(full)) return full;
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
