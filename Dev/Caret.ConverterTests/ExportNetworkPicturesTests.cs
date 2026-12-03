@@ -42,8 +42,9 @@ namespace Caret.ConverterTests
 
         // The test's own picture must be readable through the share (the test reads it, not the export): otherwise "missing" would
         // not tell a refused picture from an unreachable one, so the test fails instead of passing for nothing.
+        // (its bytes are read, not only its existence checked: Windows grants reading a file's attributes and its data separately)
         private void RequireReadableThroughShare() =>
-            Assert.True(File.Exists(Unc), "The test picture cannot be read through " + Unc + ", so this test would prove nothing here.");
+            Assert.Equal(Png, File.ReadAllBytes(Unc));
 
         [AdminShareFact]
         public void The_zip_export_lists_a_picture_on_a_network_path_as_missing_and_does_not_pack_it()
