@@ -10,6 +10,7 @@ Caret is a calm Markdown editor for Windows. It also turns Word, Excel, PowerPoi
 - **Library > Templates** keeps your templates. **Add starter templates** brings a set in the language of the interface: letters, a CV, a report, minutes, a speech and a presentation.
 - Spelling is checked with Windows' own checker, offline. Right-click an underlined word for suggestions.
 - Your work is saved as you go (Settings > General > Auto-save) and recovered after a crash.
+- **Pictures from the internet** in a note are not loaded until you say so: a bar over the note offers **Load pictures** (for this note) or **Always load**. Loading a picture tells its website that the note was opened, and from where: as long as they are not loaded, a note someone sends you cannot report when you read it. *Settings* > **Pictures from the internet**: Ask (the default), Always load or Never load. Pictures on your PC always show.
 - Where is the file? Right-click a file in **Recent**, in **Favorites** or on the start page, or use the **File** menu for the open file: **Reveal in File Explorer** opens its folder with the file selected, and **Copy as Path** and **Copy file link** copy where it is.
 
 ## Convert

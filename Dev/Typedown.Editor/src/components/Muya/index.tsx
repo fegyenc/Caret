@@ -200,6 +200,41 @@ const MuyaEditor: React.FC<IMuyaEditor> = (props) => {
         transport.postMessageNoDiff('ReviewMarksDrawn', { show: props.options?.showReviewMarks !== false })
     }, [editor, props.options?.showReviewMarks])
 
+    // Pictures from the internet were allowed for this note, or the setting changed (MainWindow.Pictures.cs): the pictures
+    // that failed (blocked) are loaded again. Muya's map remembers a failure, so it is forgotten first; a picture inside a
+    // note's HTML is the same element after drawing, so its address is set again to make it load.
+    useEffect(() => transport.addListener('ReloadPictures', () => {
+        if (!editor) return
+        const loaded: Map<string, { isSuccess: boolean }> = (editor.contentState as any).stateRender.loadImageMap
+        for (const [src, info] of Array.from(loaded.entries())) if (!info.isSuccess) loaded.delete(src)
+        editor.contentState.render(false, true)
+        // a picture may name its address in src, in srcset (a note's HTML can use only srcset), both, or only in the <source>
+        // elements of its <picture>: every one of them is set again, sources first, so that the img chooses anew
+        const reset = (element: Element, name: string) => {
+            const value = element.getAttribute(name)
+            if (value === null) return
+            element.removeAttribute(name)
+            element.setAttribute(name, value)
+        }
+        const again = (img: HTMLImageElement) => {
+            if (img.parentElement?.tagName === 'PICTURE')
+                img.parentElement.querySelectorAll('source').forEach(source => reset(source, 'srcset'))
+            reset(img, 'srcset')
+            reset(img, 'src')
+        }
+        document.querySelectorAll('img').forEach(img => {
+            const address = img.currentSrc || img.src || img.getAttribute('srcset') || ''
+            if (!/^\s*https?:/i.test(address)) return
+            if (img.complete) {
+                if (img.naturalWidth === 0) again(img)
+            } else {
+                // still on its way: the block's answer may only be reported after this, so it is tried once more if it fails
+                // (a picture that loads is left alone; resetting every pending one would restart requests that are fine)
+                img.addEventListener('error', () => again(img), { once: true })
+            }
+        })
+    }), [editor])
+
     // Speech mode (View menu) switched on or off: the marks are read or not, so everything is drawn again.
     const speechModeRef = useRef<boolean>(!!props.options?.speechMode)
     useEffect(() => {

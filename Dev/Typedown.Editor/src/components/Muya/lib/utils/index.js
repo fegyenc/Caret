@@ -145,11 +145,62 @@ export const deepCopy = object => {
   return obj
 }
 
-export const loadImage = async (url, detectContentType = false) => {
-  if (detectContentType) {
-    const isImage = await checkImageContentType(url)
-    if (!isImage) throw new Error('not an image')
+// Caret: a picture on this computer is shown from this https address, not from file:///. The editor page is https, and
+// Chromium refuses a file:/// picture in it unless web security is turned off for the whole view. The host serves the
+// file (MainWindow.Pictures.cs), only from this computer's drives. The note itself keeps its file:/// or relative path:
+// only what the page shows changes, and what is copied out of the page gets file:/// back (fileUrlOfPicture).
+export const LOCAL_PICTURE_ORIGIN = 'https://caret-picture.local'
+
+export const localPictureUrl = src =>
+  typeof src === 'string' && /^file:\/\/\//i.test(src) ? `${LOCAL_PICTURE_ORIGIN}/${src.slice(8)}` : src
+
+export const fileUrlOfPicture = src =>
+  typeof src === 'string' && src.startsWith(`${LOCAL_PICTURE_ORIGIN}/`)
+    ? `file:///${src.slice(LOCAL_PICTURE_ORIGIN.length + 1).replace(/[?&]msec=\d+$/, '')}`
+    : src
+
+// The pictures of HTML (a whole page for the split preview, or the HTML of a note): the src and srcset attributes of the
+// parsed elements, never the text (a paragraph that shows src="file:///..." as words stays as it is). A srcset lists several
+// candidates ("file:///C:/a.png 1x, file:///C:/b.png 2x"): each local one is given the https address, with its descriptor;
+// a web address stays as it is. A fragment is parsed in an inert template (nothing loads, a <style> stays where it is); a
+// whole page with DOMParser. HTML without file:/// is returned untouched.
+const localSrcset = value => value.split(',').map(candidate => candidate.replace(/^(\s*)(file:\/\/\/\S*)/i, (m, space, url) => space + localPictureUrl(url))).join(',')
+
+export const localPicturesInHtml = html => {
+  if (typeof html !== 'string' || !/file:\/\/\//i.test(html)) return html
+  const page = /^\s*(<!doctype|<html)/i.test(html)
+  let root
+  const template = document.createElement('template')
+  if (page) {
+    root = new DOMParser().parseFromString(html, 'text/html')
+  } else {
+    template.innerHTML = html
+    root = template.content
   }
+  let changed = false
+  root.querySelectorAll('[src], [srcset]').forEach(element => {
+    for (const [name, map] of [['src', localPictureUrl], ['srcset', localSrcset]]) {
+      const value = element.getAttribute(name)
+      if (value === null) continue
+      const mapped = map(value)
+      if (mapped !== value) {
+        element.setAttribute(name, mapped)
+        changed = true
+      }
+    }
+  })
+  if (!changed) return html
+  if (page) return `<!DOCTYPE html>\n${root.documentElement.outerHTML}`
+  // the template's own serialisation: its content is never put in the page, so nothing in it starts loading
+  return template.innerHTML
+}
+
+// Caret: a picture whose address has no picture extension is no longer checked first with a request of its own
+// (checkImageContentType, an XMLHttpRequest): that request went to the website even while pictures from the internet are
+// blocked (MainWindow.Pictures.cs blocks picture, video, style and font requests), and with the page's web security on it
+// fails for any site that does not allow other origins. The picture itself is loaded, which the host decides on, and a
+// response that is not a picture fails as a picture. detectContentType is kept for the callers.
+export const loadImage = async (url, detectContentType = false) => { // eslint-disable-line no-unused-vars
   return new Promise((resolve, reject) => {
     const image = new Image()
     image.onload = () => {

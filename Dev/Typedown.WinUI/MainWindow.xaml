@@ -941,13 +941,25 @@
 
             <!-- New since the fork: "a newer Caret is available" (ShowUpdateNotice). Closing it just
                  hides it until the next daily check; "Skip this version" silences that version. -->
-            <InfoBar Grid.Row="0" x:Name="UpdateInfoBar" IsOpen="False" Severity="Informational"
+            <StackPanel Grid.Row="0">
+            <InfoBar x:Name="UpdateInfoBar" IsOpen="False" Severity="Informational"
                      CornerRadius="0" BorderThickness="0,0,0,1">
                 <InfoBar.ActionButton>
                     <Button Content="{u:Loc Key=Download}" Click="UpdateDownload_Click" Style="{StaticResource AccentButtonStyle}"/>
                 </InfoBar.ActionButton>
                 <HyperlinkButton Content="{u:Loc Key=SkipThisVersion}" Click="UpdateSkip_Click" Margin="-12,-8,0,4" Padding="12,2"/>
             </InfoBar>
+            <!-- New in 2.13: the note has pictures from the internet and Settings > Pictures from the internet is "Ask"
+                 (MainWindow.Pictures.cs). Closing it leaves them blocked. -->
+            <InfoBar x:Name="InternetPicturesInfoBar" IsOpen="False" Severity="Informational" CornerRadius="0" BorderThickness="0,0,0,1"
+                     CloseButtonClick="InternetPicturesBar_CloseButtonClick"
+                     Title="{u:Loc Key=InternetPictures_Header}" Message="{u:Loc Key=InternetPicturesBar_Message}">
+                <InfoBar.ActionButton>
+                    <Button Content="{u:Loc Key=InternetPicturesBar_Load}" Click="InternetPicturesLoad_Click" Style="{StaticResource AccentButtonStyle}"/>
+                </InfoBar.ActionButton>
+                <HyperlinkButton Content="{u:Loc Key=InternetPicturesAlways}" Click="InternetPicturesAlways_Click" Margin="-12,-8,0,4" Padding="12,2"/>
+            </InfoBar>
+            </StackPanel>
 
             <!-- Formatting toolbar (interface review, phase 3): a CommandBar, so buttons that don't fit move
                  into its "More" menu in a narrow window, the whole bar is one tab stop with the arrow keys
@@ -2201,6 +2213,15 @@
                             <tk:SettingsCard Header="{u:Loc Key=PunctuationHints_Header}" Description="{u:Loc Key=PunctuationHints_ToolTip}">
                                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D2;"/></tk:SettingsCard.HeaderIcon>
                                 <ToggleSwitch x:Name="PunctuationHintsToggle" OnContent="{u:Loc Key=ToggleOn}" OffContent="{u:Loc Key=ToggleOff}" Toggled="PunctuationHintsToggle_Toggled"/>
+                            </tk:SettingsCard>
+                            <tk:SettingsCard Header="{u:Loc Key=InternetPictures_Header}" Description="{u:Loc Key=InternetPictures_Description}">
+                                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEB9F;"/></tk:SettingsCard.HeaderIcon>
+                                <ComboBox x:Name="InternetPicturesComboBox" Style="{StaticResource SettingsComboStyle}" SelectionChanged="InternetPicturesComboBox_SelectionChanged"
+                                          AutomationProperties.Name="{u:Loc Key=InternetPictures_Header}">
+                                    <ComboBoxItem Content="{u:Loc Key=InternetPicturesAsk}" Tag="ask"/>
+                                    <ComboBoxItem Content="{u:Loc Key=InternetPicturesAlways}" Tag="always"/>
+                                    <ComboBoxItem Content="{u:Loc Key=InternetPicturesNever}" Tag="never"/>
+                                </ComboBox>
                             </tk:SettingsCard>
                             <tk:SettingsCard Header="{u:Loc Key=ReviewMarksToggle_Header}" Description="{u:Loc Key=ReviewMarksToggle_Description}">
                                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE90A;"/></tk:SettingsCard.HeaderIcon>

@@ -3,7 +3,7 @@ import prism, { loadedLanguages, transformAliasToOrigin } from '../../../prism/'
 import 'katex/dist/contrib/mhchem.min.js'
 import { CLASS_OR_ID, DEVICE_MEMORY, PREVIEW_DOMPURIFY_CONFIG, HAS_TEXT_BLOCK_REG } from '../../../config'
 import { tokenizer } from '../../'
-import { snakeToCamel, sanitize, escapeHTML, getLongUniqueId, getImageInfo } from '../../../utils'
+import { snakeToCamel, sanitize, escapeHTML, getLongUniqueId, getImageInfo, localPictureUrl, localPicturesInHtml } from '../../../utils'
 import { h, htmlToVNode } from '../snabbdom'
 
 // todo@jocs any better solutions?
@@ -133,7 +133,9 @@ export default function renderLeafBlock (parent, block, activeBlocks, matches, u
         Object.assign(data.attrs, { spellcheck: 'false' })
 
         const { disableHtml } = this.muya.options
-        const htmlContent = sanitize(code, PREVIEW_DOMPURIFY_CONFIG, disableHtml)
+        // Caret: a picture on this computer (src="file:///...") is given Caret's https address before the HTML is cleaned,
+        // which drops file: addresses (Muya utils localPictureUrl)
+        const htmlContent = sanitize(disableHtml ? code : localPicturesInHtml(code), PREVIEW_DOMPURIFY_CONFIG, disableHtml)
 
         // handle empty html bock
         if (/^<([a-z][a-z\d]*)[^>]*?>(\s*)<\/\1>$/.test(htmlContent.trim())) {
@@ -144,8 +146,11 @@ export default function renderLeafBlock (parent, block, activeBlocks, matches, u
           const imgs = doc.documentElement.querySelectorAll('img')
           for (const img of imgs) {
             const src = img.getAttribute('src')
+            // Caret: an img whose src the cleaner removed (javascript:, data: and the like) is left as it is; reading it
+            // used to throw, and the whole note was drawn blank (found 2026-12-02)
+            if (!src) continue
             const imageInfo = getImageInfo(src)
-            img.setAttribute('src', imageInfo.src)
+            img.setAttribute('src', localPictureUrl(imageInfo.src))
           }
 
           children = htmlToVNode(doc.documentElement.querySelector('body').innerHTML)

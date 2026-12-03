@@ -3733,4 +3733,25 @@ Word, Excel, PowerPoint, PDF and CSV files don't need it: Caret converts them it
   <data name="ConvertCheckNoCodes" xml:space="preserve">
     <value>the list has no column of unique codes: nothing compared</value>
   </data>
+  <data name="InternetPictures_Header" xml:space="preserve">
+    <value>Pictures from the internet</value>
+  </data>
+  <data name="InternetPictures_Description" xml:space="preserve">
+    <value>A note can show pictures stored on a website. Loading them lets that website know when and from where the note was opened.</value>
+  </data>
+  <data name="InternetPicturesAsk" xml:space="preserve">
+    <value>Ask for each note</value>
+  </data>
+  <data name="InternetPicturesAlways" xml:space="preserve">
+    <value>Always load</value>
+  </data>
+  <data name="InternetPicturesNever" xml:space="preserve">
+    <value>Never load</value>
+  </data>
+  <data name="InternetPicturesBar_Message" xml:space="preserve">
+    <value>This note shows pictures from the internet. Loading them lets their website know that the note was opened.</value>
+  </data>
+  <data name="InternetPicturesBar_Load" xml:space="preserve">
+    <value>Load pictures</value>
+  </data>
 </root>

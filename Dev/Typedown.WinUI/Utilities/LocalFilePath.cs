@@ -14,6 +14,20 @@ namespace Typedown.WinUI.Utilities
         // The local path of a file: URI, or null when it is not a file on this computer's drives.
         public static string FromFileUri(Uri uri) => uri != null && uri.IsAbsoluteUri && uri.IsFile ? OnDrive(uri.LocalPath) : null;
 
+        // The picture behind Caret's own https address for local pictures (https://caret-picture.local/C:/notes/x.png, made by the
+        // editor page from file:///C:/notes/x.png: Muya utils localPictureUrl), or null when it is not one or not on a drive.
+        // The query (?msec= that the page adds to reload a picture) is not part of the path.
+        public const string PictureHost = "caret-picture.local";
+
+        public static string FromPictureUrl(Uri uri)
+        {
+            if (uri == null || !uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps
+                || !string.Equals(uri.Host, PictureHost, StringComparison.OrdinalIgnoreCase) || !uri.IsDefaultPort) return null;
+            var path = Uri.UnescapeDataString(uri.AbsolutePath);
+            if (path.StartsWith('/')) path = path.Substring(1);   // "/C:/notes/x.png" -> "C:/notes/x.png"
+            return OnDrive(path);
+        }
+
         // A file that a link in a note points to: on this computer's drives, or on the same network share as the note itself
         // (notes kept on a NAS link to each other; the user opened that share already). Any other network path is refused,
         // like a picture's, before anything looks for the file. Null when refused.
