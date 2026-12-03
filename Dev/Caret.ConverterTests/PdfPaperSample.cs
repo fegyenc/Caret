@@ -132,6 +132,8 @@ namespace Caret.ConverterTests
             p.Text(3, Body, 174, 680, "y").Text(1, 7, 179, 678, "i");
             p.Text(1, Body, 300, 680, "(1)");
             p.Text(1, Body, Left, 650, "After the formula the text goes on as usual.");
+            // a footnote whose raised mark all but touches its first word (the "2" is 3.34 points wide at 6 points; 0.3 points apart)
+            p.Text(1, 6, Left, 92, "2").Text(1, 8, Left + 3.64, 90, "Second note, its mark touching its text.");
             return p;
         }
 

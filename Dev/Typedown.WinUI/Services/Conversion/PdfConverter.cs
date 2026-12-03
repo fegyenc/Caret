@@ -1184,6 +1184,16 @@ namespace Typedown.WinUI.Services.Conversion
                     && (word.Text.Length <= 2 || last.Text.Length <= 2) && !(IsBulletMarker(last) && last.Text.Length == 1))
                 {
                     var lastLength = last.Text.Length;
+                    // a raised footnote mark at the start of a line touching the note's first word ("1" then "This"): kept apart and
+                    // remembered, as Box does when they are one word
+                    var leadingMark = merged.Count == 1 && Regex.IsMatch(last.Text, @"^[\d∗*†‡§¶]+$") && last.Size < word.Size * 0.85
+                        && last.Baseline > word.Baseline + word.Size * 0.12;
+                    if (leadingMark)
+                    {
+                        last.LeadingMark = true;
+                        last.Baseline = word.Baseline;
+                        last.Text += " ";
+                    }
                     last.Text += word.Text;
                     last.Right = Math.Max(last.Right, word.Right);
                     last.Top = Math.Max(last.Top, word.Top);

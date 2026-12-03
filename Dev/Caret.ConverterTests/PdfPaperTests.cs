@@ -46,6 +46,14 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_footnote_whose_raised_mark_touches_its_text_is_still_a_footnote()
+        {
+            // the mark and the first word used to become "2Second", which is not a mark, so the note stayed in the text
+            Assert.Contains("\n\n2 Second note, its mark touching its text.\n\n", markdown);
+            Assert.DoesNotContain("2Second", markdown);
+        }
+
+        [Fact]
         public void Running_headers_that_take_turns_between_odd_and_even_pages_are_left_out()
         {
             // the title is on the first page as the title, and nowhere else
