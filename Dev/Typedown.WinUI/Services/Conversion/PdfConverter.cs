@@ -1135,10 +1135,10 @@ namespace Typedown.WinUI.Services.Conversion
                     n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
                     && n.Words.Min(w => w.Left) >= left && n.Words.Max(w => w.Right) <= right
                     && !IsNumberedEquation(n.Words) // (the next numbered formula is a formula of its own)
-                    // (not the last line of a sentence: a part that ends in a full stop is the limit of a big operator, set small right
-                    // under or over it; small type alone is no proof when the formula's letters are large)
-                    && (!Regex.IsMatch(n.Text, @"(?<!\.\.)[.!?]$") || n.Words.All(w => w.Size < letterSize * 0.85
-                        && operators.Any(op => (w.Left + w.Right) / 2 >= op.Left - size && (w.Left + w.Right) / 2 <= op.Right + size)))
+                    // (not the last line of a sentence: a part that ends in a full stop is the limit of a big operator, each word set small
+                    // right under or over it, where a limit is attached below; small type alone is no proof when the formula's letters are large)
+                    && (!Regex.IsMatch(n.Text, @"(?<!\.\.)[.!?]$") || n.Words.All(w => w.Size < letterSize * 0.85 && Math.Abs(w.Baseline - baseline) > size * 0.25
+                        && operators.Any(op => (w.Left + w.Right) / 2 >= op.Left - 2 && (w.Left + w.Right) / 2 <= op.Right + 2)))
                     && (n.Words.Count(w => w.IsMath || !w.Text.Any(char.IsLetter) || w.Size < size * 0.85) * 2 >= n.Words.Count
                         || (n.Words.Count <= 3 && n.Words.All(w => w.Text.Length <= 4)));
                 var parts = new List<Line>();

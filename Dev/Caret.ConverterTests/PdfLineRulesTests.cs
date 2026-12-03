@@ -134,6 +134,22 @@ namespace Caret.ConverterTests
             });
             Assert.Equal(2, lines.Count);
             Assert.Equal("as x → 0.", lines[1].Text);
+
+            // nor when it is moved under the sum: a limit stands under the sign itself, not four words across it
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("s", 80, 87, 12, 100)), Word("=", 90, 97, 12, 100), Word("∑", 100, 114, 16, 97), M(Word("y", 118, 125, 12, 100)), Word("(1)", 300, 314, 12, 100)),
+                Row(Word("as", 80, 90, 10, 86), M(Word("x", 93, 99, 10, 86)), Word("→", 102, 112, 10, 86), Word("0.", 115, 123, 10, 86)),
+            });
+            Assert.Equal(2, lines.Count);
+
+            // while a real limit that ends in a full stop, small and right under the sign, is the sum's
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 90, 96, 10, 100), Word("∑", 100, 112, 14, 97), M(Word("y", 116, 122, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(M(Word("i∈I.", 99, 113, 7, 88))),
+            });
+            Assert.Contains("∑_{i∈I.}", Assert.Single(lines).Text);
         }
 
         [Fact]
