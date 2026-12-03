@@ -2,6 +2,14 @@
 
 As principais mudanças, das mais recentes às mais antigas. Cada recurso tem seu próprio tópico neste menu; esta página só diz onde olhar.
 
+## Versão 2.13: mais seguro com notas e arquivos de outras pessoas
+
+- As **imagens da internet** de uma nota esperam a sua decisão: uma barra sobre a nota oferece **Carregar imagens** (esta nota) ou **Sempre carregar**, porque carregá-las avisa o site delas de que a nota foi aberta. *Configurações* > **Imagens da internet**: Perguntar (o padrão), Sempre carregar ou Nunca carregar. Veja *Primeiros passos com o Caret*.
+- Uma nota ou um arquivo XML não pode mais fazer o Windows se conectar a outro computador (uma imagem, um link ou um esquema numa pasta de rede que ele nomeie), e o editor fica na página do Caret: um botão no HTML de uma nota não pode mais levá-lo a um site.
+- Um link de uma nota não abre mais os formatos antigos do Office .doc, .xls e .ppt, que podem conter macros: o arquivo é mostrado no Explorador de Arquivos.
+- Corrigido: uma nota com uma imagem no HTML podia abrir em branco. Uma imagem do seu computador dentro do HTML de uma nota agora aparece.
+- **Adicionar comentário** com as marcas de revisão ocultas espera que as marcas sejam desenhadas, assim a sua seleção é mantida num computador lento.
+
 ## Versão 2.12: notas do e-mail, a lista da autoridade fiscal, selos de CFDI
 
 - *Faturas em uma só tabela* também lê os arquivos ZIP e os e-mails salvos (.eml, .msg) da pasta, e o que há dentro deles (um ZIP anexado a um e-mail, um e-mail encaminhado): cada nota é uma linha, a coluna Arquivo diz de onde veio (`email.eml › nota.xml`) e o mesmo anexo repetido em uma conversa é contado uma vez. Nada é descompactado no disco.

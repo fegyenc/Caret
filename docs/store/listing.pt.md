@@ -67,12 +67,12 @@ Um editor de Markdown tranquilo e nativo
 O Caret é gratuito e de código aberto (MIT) e se baseia no Typedown, no editor Muya do MarkText e no Open XML SDK da Microsoft.
 
 ## What's new in this version (≤ 1,500)
-Caret 2.12: notas do e-mail, comparadas com a lista da autoridade fiscal
-• Faturas em uma só tabela também lê arquivos ZIP e e-mails salvos (.eml, .msg): cada nota dentro deles é uma linha, e a coluna Arquivo diz de onde veio.
-• Comparar com a lista da autoridade fiscal: os metadados do SAT, a lista da DIAN, o Registro de Compras y Ventas do SII ou qualquer lista de códigos. Diz quais notas não têm XML, quais foram canceladas ou rejeitadas (fora dos totais) e quais XML não estão na lista.
-• México: cada fatura PPD diz se faltam complementos de pagamento, se está paga em parte (com o saldo) ou paga.
-• México: o selo de um CFDI 4.0 ou 3.3 é verificado no seu computador com as regras do SAT; uma coluna Assinatura na tabela.
-• Se um salvamento falhar, agora o Caret avisa, com o motivo, e diz onde permitir quando o acesso controlado a pastas do Windows bloqueia.
+Caret 2.13: mais seguro com notas e arquivos de outras pessoas
+• As imagens da internet de uma nota só são carregadas quando você decide: carregá-las diria ao remetente quando você a abriu. Configurações > Imagens da internet: Perguntar, Sempre carregar ou Nunca carregar.
+• Uma nota ou um arquivo XML não pode mais fazer o Windows se conectar a outro computador, e um botão no HTML de uma nota não pode mais levar o editor a um site.
+• Os links de uma nota não abrem mais arquivos antigos do Office que podem conter macros (.doc, .xls, .ppt).
+• Corrigido: uma nota com uma imagem no HTML podia abrir em branco.
+• Adicionar comentário mantém sua seleção em um computador lento.
 • Nada sai do seu computador. Sem IA.
 • Continua tudo: notas e faturas do Brasil, Colômbia, México, Peru e Chile, edição de XML, controle de alterações, marcas de fala, cinco idiomas.
 

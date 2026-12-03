@@ -2,6 +2,14 @@
 
 The main changes, newest first. Every feature has its own topic in this menu; this page only tells you where to look.
 
+## Version 2.13: safer with notes and files from others
+
+- **Pictures from the internet** in a note wait until you say so: a bar over the note offers **Load pictures** (this note) or **Always load**, because loading them tells their website that the note was opened. *Settings* > **Pictures from the internet**: Ask (the default), Always load or Never load. See *Getting started with Caret*.
+- A note or an XML file cannot make Windows connect to another computer any more (a picture, a link or a schema on a network share it names), and the editor stays on Caret's own page: a button in a note's HTML cannot send it to a website.
+- A link in a note no longer opens the old Office formats .doc, .xls and .ppt, which can carry macros: the file is shown in File Explorer instead.
+- Fixed: a note with a picture in its HTML could open blank. A picture on your PC inside a note's HTML now shows.
+- **Add comment** with the review marks hidden waits for the marks to be drawn, so your selection is kept on a slow PC.
+
 ## Version 2.12: invoices from e-mail, the tax authority's list, CFDI seals
 
 - *Invoices to one table* reads the ZIP archives and saved e-mails (.eml, .msg) of the folder too, and what is inside them (a ZIP attached to a mail, a forwarded mail): every invoice inside is a row, the File column says where it came from (`mail.eml › invoice.xml`), and the same attachment repeated in a thread is counted once. Nothing is unpacked to disk.
