@@ -167,8 +167,9 @@ namespace Typedown.WinUI.Services.Conversion
             var monospacedDocument = allLetters > 0 && lines.Where(l => l.TableMarkdown == null).Sum(l => l.Words.Sum(w => w.Mono ? w.Text.Length : 0)) > allLetters * 0.6;
             // (of a part of the document, the pages that were read: a footer is repeated when it is on half of them)
             var pageCount = range.IsAll ? lines.Max(l => l.Page) : pagesRead;
-            var repeated = RepeatedEdgeText(lines, pageCount, bodySize);
-            lines = lines.Where(l => !(IsRepeated(l, repeated, bodySize) || (l.IsEdge && Regex.IsMatch(l.Text, @"^(page\s*)?\d+(\s*(/|of|sur|de)\s*\d+)?$", RegexOptions.IgnoreCase)))).ToList();
+            var notes = FootnoteLines(lines, bodySize);
+            var repeated = RepeatedEdgeText(lines, pageCount, bodySize, notes);
+            lines = lines.Where(l => !((!notes.Contains(l) && IsRepeated(l, repeated, bodySize)) || (l.IsEdge && Regex.IsMatch(l.Text, @"^(page\s*)?\d+(\s*(/|of|sur|de)\s*\d+)?$", RegexOptions.IgnoreCase)))).ToList();
 
             // Footnotes come out of the flow of the text: at the bottom of a column they would land in the middle of a sentence that
             // goes on in the next column ("satisficing, ∗ Corresponding authors. acquiescence"). Each is written before the next heading.
@@ -1741,9 +1742,11 @@ namespace Typedown.WinUI.Services.Conversion
 
         private static readonly Regex TrailingPageNumber = new(@"\s+(?:[—–|-]|page|p\.|pág\.?|seite)\s*\d+(?:\s*(?:/|of|de|sur)\s*\d+)?\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        internal static HashSet<(string, int)> RepeatedEdgeText(List<Line> lines, int pageCount, double bodySize)
+        internal static HashSet<(string, int)> RepeatedEdgeText(List<Line> lines, int pageCount, double bodySize, HashSet<Line> notes = null)
         {
-            // (footnotes are not running text, even alike after their numbers are put aside: "1 See Appendix A." on three pages)
+            notes ??= FootnoteLines(lines, bodySize);
+            // (footnotes are not running text, even alike after their numbers are put aside: "1 See Appendix A." on three pages, and
+            // neither are the lines of a note under its first, which has the mark)
             var repeated = new HashSet<(string, int)>();
             if (pageCount < 3) return repeated;
             var needed = Math.Max(3, (pageCount + 1) / 2);
@@ -1752,7 +1755,7 @@ namespace Typedown.WinUI.Services.Conversion
             // 40 % of the pages after the first is enough; in the middle of the page a repeated line still needs half of them.
             var neededAtEdge = Math.Max(3, (int)Math.Ceiling((pageCount - 1) * 0.4));
             var pages = new Dictionary<(string, int), HashSet<int>>();
-            foreach (var l in lines.Where(l => l.TableMarkdown == null && l.RelY >= 0 && l.Text.Length >= 3 && !IsFootnoteLike(l, bodySize)))
+            foreach (var l in lines.Where(l => l.TableMarkdown == null && l.RelY >= 0 && l.Text.Length >= 3 && !notes.Contains(l)))
             {
                 var key = (RepeatKey(l, bodySize), (int)Math.Round(l.RelY * 200));
                 if (!pages.TryGetValue(key, out var set)) pages[key] = set = new HashSet<int>();
@@ -1820,6 +1823,19 @@ namespace Typedown.WinUI.Services.Conversion
         private static bool IsFootnoteLike(Line line, double bodySize) =>
             line.RelY >= 0 && line.RelY <= 0.35 && line.Size <= bodySize * 0.9 && StartsWithMark(line);
 
+        // The lines of the notes at the bottom of the pages: each one that starts with a mark and the lines that go on under it.
+        private static HashSet<Line> FootnoteLines(List<Line> lines, double bodySize)
+        {
+            var notes = new HashSet<Line>();
+            for (var k = 0; k < lines.Count; k++)
+            {
+                if (lines[k].TableMarkdown != null || !IsFootnoteLike(lines[k], bodySize)) continue;
+                notes.Add(lines[k]);
+                while (k + 1 < lines.Count && IsFootnoteMore(lines[k], lines[k + 1], bodySize)) notes.Add(lines[++k]);
+            }
+            return notes;
+        }
+
         private static bool IsFootnoteStart(Line before, Line line, double bodySize) =>
             line.TableMarkdown == null && before.TableMarkdown == null && line.RelY >= 0 && line.RelY <= 0.35 && line.Words.Count > 0
             && line.Size <= bodySize * 0.9 && before.Page == line.Page && before.Size >= bodySize * 0.95 && before.Bottom > line.Top
@@ -1846,7 +1862,7 @@ namespace Typedown.WinUI.Services.Conversion
 
         private static bool IsRepeated(Line line, HashSet<(string, int)> repeated, double bodySize)
         {
-            if (repeated.Count == 0 || line.TableMarkdown != null || line.RelY < 0 || IsFootnoteLike(line, bodySize)) return false;
+            if (repeated.Count == 0 || line.TableMarkdown != null || line.RelY < 0) return false;
             var text = RepeatKey(line, bodySize);
             var place = (int)Math.Round(line.RelY * 200);
             return repeated.Contains((text, place)) || repeated.Contains((text, place - 1)) || repeated.Contains((text, place + 1));
