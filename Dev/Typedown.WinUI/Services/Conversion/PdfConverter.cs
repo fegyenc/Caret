@@ -35,7 +35,8 @@ namespace Typedown.WinUI.Services.Conversion
     // Scanned PDFs have no text layer (there is no OCR) and are reported as such.
     internal static class PdfConverter
     {
-        private sealed class WordBox
+        // (internal, with MergeTouching and StartsWithMark, so the tests can give them words as PdfPig may extract them)
+        internal sealed class WordBox
         {
             public string Text;
             public double Left, Right, Top, Bottom, Size;
@@ -54,7 +55,7 @@ namespace Typedown.WinUI.Services.Conversion
             public double Height => Math.Max(Top - Bottom, 0.1);
         }
 
-        private sealed class Line
+        internal sealed class Line
         {
             public int Page;
             public List<WordBox> Words = new();
@@ -1173,7 +1174,7 @@ namespace Typedown.WinUI.Services.Conversion
 
         // Pieces that touch with no space between them are one word: a number set in three fonts ("+78" "." "0"),
         // a word and the comma after it, a figure and its footnote mark.
-        private static List<WordBox> MergeTouching(List<WordBox> sorted)
+        internal static List<WordBox> MergeTouching(List<WordBox> sorted)
         {
             var merged = new List<WordBox>();
             foreach (var word in sorted)
@@ -2226,7 +2227,7 @@ namespace Typedown.WinUI.Services.Conversion
             && !CaptionStart.IsMatch(line.Text) && StartsWithMark(line);
 
         // A note's mark: ∗, †, ‡, §, ¶, or a number set smaller than the note's text or above its baseline.
-        private static bool StartsWithMark(Line line)
+        internal static bool StartsWithMark(Line line)
         {
             if (line.TableMarkdown != null || line.Words.Count < 2) return false;
             var first = line.Words[0];
