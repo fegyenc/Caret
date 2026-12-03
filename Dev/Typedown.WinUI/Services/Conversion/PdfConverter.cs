@@ -189,6 +189,7 @@ namespace Typedown.WinUI.Services.Conversion
             string openLink = null; // the web address whose text carried on from the line before
             double? listBase = null; // the left edge of the bullet list being read (nesting is measured from it, not from the page)
             var inReferences = false; // under a "References" heading: each "[12] Author..." is an entry of its own
+            var afterEquation = false; // the line before was a numbered formula, which is a paragraph of its own
 
             void Flush()
             {
@@ -321,6 +322,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var isBullet = IsBulletMarker(first) && line.Words.Count > 1;
                 var isNumbered = NumberedMarker.IsMatch(first.Text) && line.Words.Count > 1 && kind == "p";
                 var isReference = referenceEntry && kind == "p";
+                var isEquation = kind == "p" && EquationNumber.IsMatch(line.Words[^1].Text) && line.Words.Any(w => w.IsMath);
                 // A flow break: a new page, or a jump back up to the top of the next column.
                 var flowBreak = previous != null && (previous.Page != line.Page || line.Bottom > previous.Bottom);
                 var gap = previous != null && !flowBreak ? previous.Bottom - line.Bottom : double.MaxValue;
@@ -329,7 +331,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var continuesOverPage = flowBreak && kind == "p" && (paragraphKind == "p" || paragraphKind == "li")
                     && !Regex.IsMatch(paragraph.ToString().TrimEnd(), @"[.!?:;»""”)]$") && char.IsLower(line.Text[0]);
                 var newParagraph = previous == null || paragraphKind == null
-                    || isBullet || isNumbered || isReference || (kind == "p" && SubsectionNumber.IsMatch(line.Text))
+                    || isBullet || isNumbered || isReference || isEquation || afterEquation || (kind == "p" && SubsectionNumber.IsMatch(line.Text))
                     || kind != (paragraphKind == "li" ? "p" : paragraphKind)
                     || Math.Abs(line.Size - previous.Size) > bodySize * 0.12
                     || (gap > lineStep * Math.Max(1, line.Size / bodySize) * 1.45 && !continuesOverPage);
@@ -373,6 +375,7 @@ namespace Typedown.WinUI.Services.Conversion
                     var text = paragraphKind == "li" || paragraphKind == "p" ? Markup(line.Words, ref openLink, runIn: false) : line.Text;
                     JoinLine(paragraph, text, vocabulary);
                 }
+                afterEquation = isEquation;
                 previous = line;
             }
             Flush();
@@ -679,7 +682,8 @@ namespace Typedown.WinUI.Services.Conversion
             if (top - bottom < size * 0.3) top = bottom + size * 0.72;
             return new WordBox
             {
-                Text = MathLetters(Unligature(text.ToString().Trim())),
+                // (without the variation selectors that some fonts put after a sign: "∑︁")
+                Text = Regex.Replace(MathLetters(Unligature(text.ToString().Trim())), "[︀-️]", ""),
                 Left = letters.Min(l => l.GlyphRectangle.Left),
                 Right = letters.Max(l => l.GlyphRectangle.Right),
                 Top = top,
@@ -698,8 +702,9 @@ namespace Typedown.WinUI.Services.Conversion
         // is; raised letters are an exponent, and so are raised digits after a number (10^6, which "106" would misread).
         private static string ScriptText(int script, string text, bool math, bool more, string before)
         {
-            // (a raised number after a number is a power; a raised † or ∗ after a number is still a mark)
-            var powerOfNumber = before.Length > 0 && char.IsDigit(before[^1]) && Regex.IsMatch(text, @"^[−–+-]?[\d.,]+$");
+            // (a raised number after a short whole number is a power: 10^6, 2^0.39; after a decimal, a version or a year it is a
+            // footnote mark, "2.1" then 19; a raised † or ∗ after a number is a mark too)
+            var powerOfNumber = Regex.IsMatch(before, @"(^|[^\d.,])\d{1,3}$") && Regex.IsMatch(text, @"^[−–+-]?[\d.,]+$");
             var mark = !text.Any(char.IsLetter) && ((!math && !powerOfNumber) || Regex.IsMatch(before, @"[.,;:!?)\]”""’]$"));
             var marker = script < 0 ? "_" : script > 0 && !mark ? "^" : "";
             if (marker.Length == 0) return text;
@@ -903,7 +908,7 @@ namespace Typedown.WinUI.Services.Conversion
             if (words.Count == 0) return new List<Line>();
             var left = words.Min(w => w.Left);
             var gutter = FindGutter(words, left, words.Max(w => w.Right) - left);
-            var all = GroupLines(words, pageNumber);
+            var all = JoinEquations(GroupLines(words, pageNumber));
             foreach (var line in all)
             {
                 line.IsEdge = line.Top > height * 0.93 || line.Bottom < height * 0.07;
@@ -977,10 +982,11 @@ namespace Typedown.WinUI.Services.Conversion
         private static List<WordBox> AttachScripts(List<WordBox> sorted)
         {
             if (sorted.Count < 2) return sorted;
-            // (the size of the line's largest words: on a short line "K" and a raised "xy", the smaller letters are the more)
-            var lineSize = sorted.Where(w => w.Text.Length > 0).Select(w => w.Size).DefaultIfEmpty(0).Max();
+            // (the size of the line's largest words: on a short line "K" and a raised "xy", the smaller letters are the more; not a ∑,
+            // which can be set larger than the letters)
+            var lineSize = sorted.Where(w => w.Text.Length > 0 && !IsBigSign(w)).Select(w => w.Size).DefaultIfEmpty(0).Max();
             if (lineSize <= 0) return sorted;
-            var own = sorted.Where(w => w.Size >= lineSize * 0.85 && w.Text.Length > 0).ToList();
+            var own = sorted.Where(w => w.Size >= lineSize * 0.85 && w.Size <= lineSize && w.Text.Length > 0 && !IsBigSign(w)).ToList();
             if (own.Count == 0) return sorted;
             var baseline = Median(own.Select(w => w.Baseline));
             var result = new List<WordBox>();
@@ -1006,6 +1012,116 @@ namespace Typedown.WinUI.Services.Conversion
                 result.Add(word);
             }
             return result;
+        }
+
+        // --- Display formulas ---
+
+        private static readonly Regex EquationNumber = new(@"^\(\d{1,3}[a-z]?\)$", RegexOptions.Compiled);
+        private const string BigOperators = "∑∏∐∫∬∭∮⋃⋂⨁⨂⨀";
+
+        private static readonly HashSet<string> LimitWords = new() { "sup", "inf", "max", "min", "lim", "argmax", "argmin", "limsup", "liminf" };
+
+        // ∑, ∏, ∫...: a sign that makes a line a formula
+        private static bool IsBigSign(WordBox w) => w.Text.Length > 0 && BigOperators.Contains(w.Text[0]);
+
+        // ...and, inside a formula, the words that take limits under them too (sup, max, min, lim)
+        private static bool IsBigOperator(WordBox w) => IsBigSign(w) || (w.Text.Length > 0 && !w.Mono && LimitWords.Contains(w.Text));
+
+        // Where a line's own letters stand: its words of the line's size, not a raised numerator or a tall ∑.
+        private static double LineBaseline(Line line)
+        {
+            var size = line.Words.Where(w => w.Text.Length > 0).Select(w => w.Size).DefaultIfEmpty(0).Max();
+            var own = line.Words.Where(w => w.Text.Length > 0 && !IsBigSign(w) && w.Size >= size * 0.85).ToList();
+            return Median((own.Count > 0 ? own : line.Words).Select(w => w.Baseline));
+        }
+
+        // A formula set on lines of its own: the parts set above and below its line (the limits of a sum, the numerator and the
+        // denominator of a fraction) are read as lines of their own and come out as loose pieces ("1 ∑", "N_s c ∈ C_s"). A line with
+        // a big operator or an equation number takes the short lines of signs and maths letters just above and below it, and is
+        // written on one line: what is over or under ∑ is its limits (∑_{c ∈ C_s}, ∑_{i=1}^{5}), a part above with a part right under
+        // it is a fraction (1/N_s), the rest stands where it is.
+        private static List<Line> JoinEquations(List<Line> lines)
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var main = lines[i];
+                var mainWords = main.Words.Where(w => w.Text.Length > 0).ToList();
+                if (mainWords.Count == 0 || mainWords.Count > 24) continue;
+                // (a line of prose can end in "(2)" too: a formula has maths letters or a relation)
+                var numbered = EquationNumber.IsMatch(mainWords[^1].Text) && mainWords.Any(w => w.IsMath || Regex.IsMatch(w.Text, "^[=<>≤≥≈∝∈≡±×·]$"));
+                if (!numbered && !mainWords.Any(IsBigSign)) continue;
+                var size = mainWords.Max(w => w.Size);
+                var baseline = LineBaseline(main);
+                var body = mainWords.Where(w => !EquationNumber.IsMatch(w.Text)).ToList();
+                if (body.Count == 0) continue;
+                var (left, right) = (body.Min(w => w.Left) - size * 2, body.Max(w => w.Right) + size * 2);
+                // (a part line is maths letters, signs and small type, or a few very short tokens: "N", "i=1"; prose has longer words)
+                bool IsPart(Line n) =>
+                    n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
+                    && n.Words.Min(w => w.Left) >= left && n.Words.Max(w => w.Right) <= right
+                    && (n.Words.Count(w => w.IsMath || !w.Text.Any(char.IsLetter) || w.Size < size * 0.85) * 2 >= n.Words.Count
+                        || (n.Words.Count <= 3 && n.Words.All(w => w.Text.Length <= 4)));
+                var parts = new List<Line>();
+                for (var j = i - 1; j >= 0 && j >= i - 2 && IsPart(lines[j]); j--) parts.Add(lines[j]);
+                for (var j = i + 1; j < lines.Count && j <= i + 2 && IsPart(lines[j]); j++) parts.Add(lines[j]);
+                if (parts.Count == 0) continue;
+
+                var loose = parts.SelectMany(p => p.Words).Where(w => w.Text.Length > 0).ToList();
+                // (a word of a part line that stands on the formula's own line, such as "=" beside a fraction, is on that line)
+                bool High(WordBox w) => w.Baseline > baseline + size * 0.25;
+                bool Low(WordBox w) => w.Baseline < baseline - size * 0.25;
+                var row = new List<WordBox>(mainWords);
+                // a big operator set on a line of its own (taller than the line) belongs to the formula's line
+                foreach (var op in loose.Where(IsBigSign).ToList()) { row.Add(op); loose.Remove(op); }
+                foreach (var op in row.Where(IsBigOperator).ToList())
+                {
+                    bool Over(WordBox w) => (w.Left + w.Right) / 2 >= op.Left - 2 && (w.Left + w.Right) / 2 <= op.Right + 2 && w.Size < size * 0.9;
+                    var under = loose.Where(w => Over(w) && Low(w)).OrderBy(w => w.Left).ToList();
+                    var over = loose.Where(w => Over(w) && High(w)).OrderBy(w => w.Left).ToList();
+                    if (under.Count > 0) op.Text += "_{" + string.Join(" ", under.Select(w => w.Text)) + "}";
+                    if (over.Count > 0) op.Text += "^{" + string.Join(" ", over.Select(w => w.Text)) + "}";
+                    foreach (var w in under.Concat(over)) loose.Remove(w);
+                }
+                // fractions: the words above the line, in groups side by side, each over the words below it
+                var aboveGroups = new List<List<WordBox>>();
+                foreach (var w in loose.Where(High).OrderBy(w => w.Left))
+                {
+                    if (aboveGroups.Count > 0 && w.Left - aboveGroups[^1].Max(x => x.Right) < size * 0.6) aboveGroups[^1].Add(w);
+                    else aboveGroups.Add(new List<WordBox> { w });
+                }
+                foreach (var numerator in aboveGroups)
+                {
+                    var (l, r) = (numerator.Min(w => w.Left), numerator.Max(w => w.Right));
+                    var denominator = loose.Where(w => Low(w) && w.Right > l - 3 && w.Left < r + 3).OrderBy(w => w.Left).ToList();
+                    if (denominator.Count == 0) continue;
+                    // small parts stacked right after a word are its exponent and index (‖w‖ with 2 over 2), not a fraction
+                    var stackedOn = row.Where(w => w.Right <= l + 1 && l - w.Right < size * 0.4).OrderByDescending(w => w.Right).FirstOrDefault();
+                    if (stackedOn != null && numerator.Concat(denominator).All(w => w.Size < size * 0.85))
+                    {
+                        stackedOn.Text += "_{" + string.Join(" ", denominator.Select(w => w.Text)) + "}^{" + string.Join(" ", numerator.Select(w => w.Text)) + "}";
+                        foreach (var w in numerator.Concat(denominator)) loose.Remove(w);
+                        continue;
+                    }
+                    string Part(List<WordBox> ws)
+                    {
+                        var text = string.Join(" ", ws.Select(w => w.Text));
+                        return ws.Count > 1 || Regex.IsMatch(text, @"[+\-−=±·×]") ? "(" + text + ")" : text;
+                    }
+                    var all = numerator.Concat(denominator).ToList();
+                    row.Add(new WordBox
+                    {
+                        Text = Part(numerator) + "/" + Part(denominator),
+                        Left = all.Min(w => w.Left), Right = all.Max(w => w.Right), Top = main.Top, Bottom = main.Bottom,
+                        Size = size, Baseline = baseline, IsMath = true,
+                    });
+                    foreach (var w in all) loose.Remove(w);
+                }
+                row.AddRange(loose);
+                main.Words = row.OrderBy(w => w.Left).ToList();
+                foreach (var part in parts) lines.Remove(part);
+                i = lines.IndexOf(main);
+            }
+            return lines;
         }
 
         // Pieces that touch with no space between them are one word: a number set in three fonts ("+78" "." "0"),

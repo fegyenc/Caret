@@ -15,7 +15,7 @@ namespace Caret.ConverterTests
         {
             public readonly StringBuilder Content = new();
 
-            // font: 1 Helvetica, 2 Helvetica-Bold, 3 Times-Italic (the letters of a formula)
+            // font: 1 Helvetica, 2 Helvetica-Bold, 3 Times-Italic (the letters of a formula), 4 Symbol (Sign)
             public Page Text(int font, double size, double x, double y, string text)
             {
                 Content.Append(string.Create(CultureInfo.InvariantCulture, $"BT /F{font} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n"));
@@ -23,6 +23,13 @@ namespace Caret.ConverterTests
             }
 
             // A grey rectangle (a bar of a chart, a shaded row).
+            // A character of the Symbol font by its code (229 is the sum sign).
+            public Page Sign(double size, double x, double y, int code)
+            {
+                Content.Append(string.Create(CultureInfo.InvariantCulture, $"BT /F4 {size} Tf {x} {y} Td (\\{System.Convert.ToString(code, 8)}) Tj ET\n"));
+                return this;
+            }
+
             public Page Box(double x, double y, double width, double height)
             {
                 Content.Append(string.Create(CultureInfo.InvariantCulture, $"0.7 g {x} {y} {width} {height} re f 0 g\n"));
@@ -106,6 +113,15 @@ namespace Caret.ConverterTests
             p.Text(3, Body, 128, 728, "K");
             p.Text(3, 7, 136, 732, "xy");
             p.Text(1, Body, 148, 728, "= 0.88 was high for all of them.");
+            // A display formula on lines of its own: s = 1/N with a sum from i=1 to n of y_i, numbered (1).
+            p.Text(1, Body, Left, 708, "The mean is the following sum of quiet things:");
+            p.Text(3, Body, 120, 680, "s").Text(1, Body, 130, 680, "=");
+            p.Text(1, Body, 146, 687, "1").Text(3, Body, 144, 673, "N");
+            p.Sign(Body, 158, 678, 229);
+            p.Text(1, 7, 158, 666, "i=1").Text(1, 7, 162, 693, "n");
+            p.Text(3, Body, 174, 680, "y").Text(1, 7, 179, 678, "i");
+            p.Text(1, Body, 300, 680, "(1)");
+            p.Text(1, Body, Left, 650, "After the formula the text goes on as usual.");
             return p;
         }
 
@@ -213,13 +229,13 @@ namespace Caret.ConverterTests
             }
             var catalog = Add("");
             var pageTree = Add("");
-            var fonts = new[] { "Helvetica", "Helvetica-Bold", "Times-Italic" }
-                .Select(name => Add($"<< /Type /Font /Subtype /Type1 /BaseFont /{name} /Encoding /WinAnsiEncoding >>")).ToArray();
+            var fonts = new[] { "Helvetica", "Helvetica-Bold", "Times-Italic", "Symbol" }
+                .Select(name => Add($"<< /Type /Font /Subtype /Type1 /BaseFont /{name}{(name == "Symbol" ? "" : " /Encoding /WinAnsiEncoding")} >>")).ToArray();
             var pageIds = new List<int>();
             foreach (var page in pages)
             {
                 var content = Add($"<< /Length {Encoding.ASCII.GetByteCount(page.Content.ToString())} >>\nstream\n{page.Content}endstream");
-                pageIds.Add(Add($"<< /Type /Page /Parent {pageTree} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 {fonts[0]} 0 R /F2 {fonts[1]} 0 R /F3 {fonts[2]} 0 R >> >> /Contents {content} 0 R >>"));
+                pageIds.Add(Add($"<< /Type /Page /Parent {pageTree} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 {fonts[0]} 0 R /F2 {fonts[1]} 0 R /F3 {fonts[2]} 0 R /F4 {fonts[3]} 0 R >> >> /Contents {content} 0 R >>"));
             }
             objects[catalog - 1] = $"<< /Type /Catalog /Pages {pageTree} 0 R >>";
             objects[pageTree - 1] = $"<< /Type /Pages /Kids [{string.Join(" ", pageIds.Select(i => $"{i} 0 R"))}] /Count {pageIds.Count} >>";

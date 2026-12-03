@@ -54,6 +54,13 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_display_formula_is_one_line_with_its_fraction_and_the_limits_of_its_sum()
+        {
+            // it used to come out as "s = y i (1)" between loose lines "1", "n", "N" and "i=1"
+            Assert.Contains("The mean is the following sum of quiet things:\n\ns = 1/N ∑\\_{i=1}^{n} y_i (1)\n\nAfter the formula", markdown);
+        }
+
+        [Fact]
         public void A_drawn_chart_becomes_one_placeholder_with_its_caption_and_its_labels_leave_the_text()
         {
             // it used to come out as loose numbers and letters ("100", "50", "0 A B C D E F G H") before its caption
