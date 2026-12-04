@@ -1099,9 +1099,12 @@ namespace Typedown.WinUI.Services.Conversion
                 if (prior != null && prior.LastDir == Math.Sign(offset) && (word.Text.Length > 3 || (prior.Run(prior.LastDir)?.Raw?.Length ?? 0) > 3)) { result.Add(word); continue; }
                 // (an index set under the exponent the word already has, or an exponent over its index, starts left of where that script
                 // ends: it is stacked on the same word, sim with xy over s; read from the word's text, so that it also holds when the
-                // script was attached by an earlier pass)
+                // script was attached by an earlier pass. So is a piece of the script the word keeps on its side, at its height, behind an
+                // index of the other side that grew wider than it: y after sim_{stu}^x)
+                var kept = last != null ? Kept(last) : null;
                 var stacked = last != null && gap <= -lineSize * 0.3 && word.Left >= last.Left && word.Right <= last.Right + lineSize * 0.3
-                    && (offset < 0 ? TrailingExponent : TrailingIndex).IsMatch(last.Text);
+                    && ((offset < 0 ? TrailingExponent : TrailingIndex).IsMatch(last.Text)
+                        || (kept?.Run(Math.Sign(offset)) is { Raw: not null } side && Math.Abs(side.Baseline - word.Baseline) < lineSize * 0.1));
                 // (and raised or lowered from the word it follows too, by its own size: small letters on that word's baseline are not its script)
                 if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
                     && Math.Abs(offset) < lineSize * 0.6 && Math.Sign(word.Baseline - last.Baseline) == Math.Sign(offset) && Math.Abs(word.Baseline - last.Baseline) > last.Size * 0.12
@@ -1111,7 +1114,7 @@ namespace Typedown.WinUI.Services.Conversion
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
                     var more = next != null && next.Left - word.Right < lineSize * 0.05;
                     var dir = Math.Sign(offset);
-                    var scripts = Kept(last);
+                    var scripts = kept;
                     if (scripts == null)
                     {
                         scripts = new Scripts { Base = last.Text };
@@ -1174,6 +1177,12 @@ namespace Typedown.WinUI.Services.Conversion
             public bool IndexFirst;
             public int LastDir;
             public ScriptRun Run(int dir) => dir < 0 ? Index : Exponent;
+            public Scripts Copy() => new()
+            {
+                Base = Base, IndexFirst = IndexFirst, LastDir = LastDir,
+                Index = Index == null ? null : new ScriptRun { Raw = Index.Raw, Baseline = Index.Baseline, Text = Index.Text },
+                Exponent = Exponent == null ? null : new ScriptRun { Raw = Exponent.Raw, Baseline = Exponent.Baseline, Text = Exponent.Text },
+            };
             public void SetRun(int dir, ScriptRun run) { if (dir < 0) Index = run; else Exponent = run; }
             public string Text => Base + (IndexFirst ? Index?.Text + Exponent?.Text : Exponent?.Text + Index?.Text);
         }
@@ -1708,7 +1717,7 @@ namespace Typedown.WinUI.Services.Conversion
                 || (inside.Count >= 7 && lines.Any(l => l.Words.Count >= 7 && CellCount(l) <= 1));
         }
 
-        private static WordBox Clone(WordBox w) => new() { Text = w.Text, Left = w.Left, Right = w.Right, Top = w.Top, Bottom = w.Bottom, Size = w.Size, Bold = w.Bold, Mono = w.Mono, Advance = w.Advance, Uri = w.Uri, Baseline = w.Baseline, IsMath = w.IsMath, LeadingMark = w.LeadingMark };
+        private static WordBox Clone(WordBox w) => new() { Text = w.Text, Left = w.Left, Right = w.Right, Top = w.Top, Bottom = w.Bottom, Size = w.Size, Bold = w.Bold, Mono = w.Mono, Advance = w.Advance, Uri = w.Uri, Baseline = w.Baseline, IsMath = w.IsMath, LeadingMark = w.LeadingMark, Scripts = w.Scripts?.Copy() };
 
         private static int CellCount(Line line)
         {

@@ -188,6 +188,18 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void An_exponent_goes_on_behind_an_index_that_grew_wider_than_it()
+        {
+            // x raised, s stacked under it, "tu" going on with the index past the x, then y at the exponent's height under "tu"'s span
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 100), M(Word("sim", 117, 129.6, 9, 100)), M(Word("x", 129.5, 133, 6.6, 104.7)), M(Word("s", 130, 132.6, 6.6, 98.2)),
+                M(Word("tu", 133.1, 138.3, 6.6, 98.2)), M(Word("y", 133.2, 135.8, 6.6, 104.7)), Word("=", 141, 146, 9, 100),
+            });
+            Assert.Equal(new[] { "KS", "sim_{stu}^xy", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
         public void An_exponent_stacked_over_an_index_written_by_an_earlier_pass_goes_after_it()
         {
             var words = PdfConverter.AttachScripts(new List<WordBox> { Word("a", 100, 106, 9, 576.5), M(Word("p_s", 117, 126, 9, 576.5)), M(Word("x", 121.5, 124.5, 6.6, 581.2)) });
