@@ -2,6 +2,12 @@
 
 As principais mudanças, das mais recentes às mais antigas. Cada recurso tem seu próprio tópico neste menu; esta página só diz onde olhar.
 
+## Versão 2.14: PDFs científicos lidos melhor
+
+- Converter um artigo científico, ou outro PDF com fórmulas e gráficos, dá um Markdown mais limpo, com regras neste computador: subscritos e sobrescritos ficam na frase (`T_LLM`, `K^xy`); uma fórmula em destaque fica numa linha (`∑_{i=1}^{n}`, uma fração como `1/N`); um gráfico ou um diagrama desenhado no PDF vira um só marcador com a legenda, `[Figure 2: ...]`, em vez dos rótulos soltos e dos valores dos eixos. Veja *Converter documentos e e-mails*.
+- As notas de rodapé não caem mais no meio de uma frase, o cabeçalho no alto de cada página é omitido, cada entrada sob Referências é um item de lista, os títulos de tabela sobre um grupo de colunas são escritos sobre cada coluna e cada autor da primeira página é um item de lista.
+- As exportações para Word e .zip e a coleta das imagens de uma nota não leem mais uma imagem de outro computador (um caminho de rede que a nota nomeia), o que fazia o Windows enviar a ele o seu login. Uma imagem numa unidade de rede mapeada continua sendo lida.
+
 ## Versão 2.13: mais seguro com notas e arquivos de outras pessoas
 
 - As **imagens da internet** de uma nota esperam a sua decisão: uma barra sobre a nota oferece **Carregar imagens** (esta nota) ou **Sempre carregar**, porque carregá-las avisa o site delas de que a nota foi aberta. *Configurações* > **Imagens da internet**: Perguntar (o padrão), Sempre carregar ou Nunca carregar. Veja *Primeiros passos com o Caret*.

@@ -2,6 +2,12 @@
 
 Najważniejsze zmiany, od najnowszych do najstarszych. Każda funkcja ma własny temat w tym menu; ta strona tylko mówi, gdzie szukać.
 
+## Wersja 2.14: lepiej czytane naukowe pliki PDF
+
+- Konwersja artykułu naukowego lub innego pliku PDF ze wzorami i wykresami daje czystszy Markdown, według reguł na tym komputerze: indeksy dolne i górne zostają w zdaniu (`T_LLM`, `K^xy`); wzór wyróżniony to jedna linia (`∑_{i=1}^{n}`, ułamek jako `1/N`); wykres lub diagram narysowany w PDF staje się jednym znacznikiem z podpisem, `[Figure 2: ...]`, zamiast luźnych etykiet i wartości osi. Zobacz *Konwersja dokumentów i e-maili*.
+- Przypisy nie trafiają już w środek zdania, nagłówek na górze każdej strony jest pomijany, każda pozycja pod Bibliografią jest elementem listy, nagłówki tabeli nad grupą kolumn są zapisywane nad każdą kolumną, a każdy autor z pierwszej strony to osobny element listy.
+- Eksport do Worda i .zip oraz zbieranie obrazów notatki nie czytają już obrazu z innego komputera (ścieżki sieciowej wskazanej w notatce), przez co Windows wysyłał temu komputerowi Twoje dane logowania. Obraz na zmapowanym dysku sieciowym jest nadal czytany.
+
 ## Wersja 2.13: bezpieczniej z notatkami i plikami od innych
 
 - **Obrazy z internetu** w notatce czekają na Twoją decyzję: pasek nad notatką proponuje **Wczytaj obrazy** (ta notatka) lub **Zawsze wczytuj**, bo ich wczytanie informuje ich stronę, że notatkę otwarto. *Ustawienia* > **Obrazy z internetu**: Pytaj (domyślnie), Zawsze wczytuj lub Nigdy nie wczytuj. Zobacz *Pierwsze kroki z Caret*.

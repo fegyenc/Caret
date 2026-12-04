@@ -66,13 +66,14 @@ Spokojny, natywny edytor Markdown
 Caret jest bezpłatny i ma otwarty kod źródłowy (MIT); korzysta z projektu Typedown, edytora Muya z programu MarkText i pakietu Open XML SDK firmy Microsoft.
 
 ## Co nowego w tej wersji (≤ 1 500)
-Caret 2.13: bezpieczniej z notatkami i plikami od innych
-• Obrazy z internetu w notatce nie są wczytywane, dopóki o tym nie zdecydujesz: ich wczytanie zdradziłoby nadawcy, kiedy ją otworzyłeś. Ustawienia > Obrazy z internetu: Pytaj, Zawsze wczytuj lub Nigdy nie wczytuj.
-• Notatka ani plik XML nie mogą już sprawić, że Windows połączy się z innym komputerem, a przycisk w HTML notatki nie może już przenieść edytora na stronę internetową.
-• Linki w notatce nie otwierają już starych plików Office, które mogą zawierać makra (.doc, .xls, .ppt).
-• Naprawiono: notatka z obrazem w HTML mogła otworzyć się pusta.
-• Dodaj komentarz przy ukrytych znacznikach czeka na edytor (najwyżej dwie sekundy), więc wolny komputer zachowuje zaznaczenie.
-• Nic nie opuszcza Twojego komputera. Bez AI.
+Caret 2.14: lepiej czytane naukowe pliki PDF
+• Indeksy dolne i górne zostają w zdaniu: T_LLM, K^xy, 10^6.
+• Wzór wyróżniony to jedna linia: ∑_{i=1}^{n}, ułamek jako 1/N.
+• Wykres narysowany w PDF staje się jednym znacznikiem z podpisem, [Figure 2: ...], zamiast luźnych etykiet i fałszywych tabel.
+• Przypisy nie przecinają już zdania na pół, nagłówek każdej strony jest pomijany, a każda pozycja bibliografii jest elementem listy.
+• Nagłówki tabeli nad grupą kolumn są zapisywane nad każdą kolumną; każdy autor artykułu to osobny element listy.
+• Eksport do Worda i .zip oraz zbieranie obrazów notatki nie czytają już obrazu z innego komputera.
+• Nic nie opuszcza Twojego komputera. Bez AI: tylko reguły.
 • Nadal: faktury z Kolumbii, Meksyku, Brazylii, Peru i Chile, edycja XML, śledzenie zmian, znaczniki przemówienia, pięć języków.
 
 ## Funkcje produktu (do 20, każda ≤ 200)

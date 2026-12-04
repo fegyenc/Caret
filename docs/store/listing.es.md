@@ -65,13 +65,14 @@ Un editor de Markdown nativo y tranquilo
 Caret es gratuito y de código abierto (MIT). Se basa en Typedown, el editor Muya de MarkText y el Open XML SDK de Microsoft.
 
 ## Novedades de esta versión (≤ 1500)
-Caret 2.13: más seguro con notas y archivos de otros
-• Las imágenes de internet de una nota no se cargan hasta que lo decidas: cargarlas le diría al remitente cuándo la abriste. Configuración > Imágenes de internet: Preguntar, Cargar siempre o No cargar nunca.
-• Una nota o un archivo XML ya no puede hacer que Windows se conecte a otro equipo, y un botón en el HTML de una nota ya no puede llevar el editor a un sitio web.
-• Los enlaces de una nota ya no abren archivos antiguos de Office que pueden llevar macros (.doc, .xls, .ppt).
-• Corregido: una nota con una imagen en su HTML podía abrirse en blanco.
-• Agregar comentario con las marcas ocultas espera al editor (hasta dos segundos); un equipo lento conserva tu selección.
-• Nada sale de tu equipo. Sin IA.
+Caret 2.14: los PDF científicos se leen mejor
+• Los subíndices y superíndices se quedan en su frase: T_LLM, K^xy, 10^6.
+• Una fórmula destacada es una sola línea: ∑_{i=1}^{n}, una fracción como 1/N.
+• Un gráfico dibujado en el PDF pasa a ser un solo marcador con su pie, [Figure 2: ...], en lugar de etiquetas sueltas y tablas falsas.
+• Las notas al pie ya no cortan una frase en dos, el encabezado de cada página se omite y cada referencia es un elemento de lista.
+• Los títulos de tabla sobre un grupo de columnas se escriben sobre cada columna; los autores de un artículo son un elemento de lista cada uno.
+• Las exportaciones a Word y .zip y la recogida de las imágenes de una nota ya no leen una imagen de otro equipo.
+• Nada sale de tu equipo. Sin IA: solo reglas.
 • Sigue todo: facturas de Colombia, México, Brasil, Perú y Chile, edición de XML, control de cambios, marcas de discurso, cinco idiomas.
 
 ## Características (hasta 20, ≤ 200 cada una)

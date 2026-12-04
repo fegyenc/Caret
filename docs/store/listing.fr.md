@@ -59,13 +59,14 @@ Un éditeur Markdown natif et apaisant
 Caret est gratuit et open source (MIT). Il s'appuie sur Typedown, l'éditeur Muya de MarkText et l'Open XML SDK de Microsoft.
 
 ## Nouveautés de cette version (≤ 1 500)
-Caret 2.13 : plus sûr avec les notes et les fichiers des autres
-• Les images d’Internet d’une note ne sont chargées que si vous le décidez : les charger dirait à l’expéditeur quand vous l’avez ouverte. Paramètres > Images d’Internet : Demander, Toujours charger ou Ne jamais charger.
-• Une note ou un fichier XML ne peut plus faire se connecter Windows à un autre ordinateur, et un bouton dans le HTML d’une note ne peut plus envoyer l’éditeur vers un site web.
-• Les liens d’une note n’ouvrent plus les anciens fichiers Office qui peuvent contenir des macros (.doc, .xls, .ppt).
-• Corrigé : une note avec une image dans son HTML pouvait s’ouvrir vide.
-• Ajouter un commentaire avec les marques masquées attend l’éditeur (deux secondes au plus) : un PC lent garde votre sélection.
-• Rien ne quitte votre PC. Pas d’IA.
+Caret 2.14 : les PDF scientifiques se lisent mieux
+• Les indices et les exposants restent dans leur phrase : T_LLM, K^xy, 10^6.
+• Une formule centrée tient sur une ligne : ∑_{i=1}^{n}, une fraction en 1/N.
+• Un graphique dessiné dans le PDF devient un seul repère avec sa légende, [Figure 2: ...], au lieu d’étiquettes isolées et de faux tableaux.
+• Les notes de bas de page ne coupent plus une phrase en deux, l’en-tête courant de chaque page est omis et chaque référence est un élément de liste.
+• Les titres de tableau au-dessus d’un groupe de colonnes sont écrits au-dessus de chaque colonne ; les auteurs d’un article sont un élément de liste chacun.
+• Les exports Word et .zip et la collecte des images d’une note ne lisent plus une image sur un autre ordinateur.
+• Rien ne quitte votre PC. Pas d’IA : seulement des règles.
 
 ## Fonctionnalités (20 maximum, ≤ 200 chacune)
 1. Suivi des modifications intégré : chaque ajout et chaque suppression en couleur pendant que vous éditez, une liste pour y aller, acceptez-les ou refusez-les une par une ou toutes d'un coup

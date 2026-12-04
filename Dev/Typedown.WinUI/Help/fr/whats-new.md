@@ -2,6 +2,12 @@
 
 Les principaux changements, du plus récent au plus ancien. Chaque fonction a sa propre rubrique dans ce menu ; cette page vous dit seulement où regarder.
 
+## Version 2.14 : les PDF scientifiques se lisent mieux
+
+- Convertir un article scientifique, ou un autre PDF avec des formules et des graphiques, donne un Markdown plus propre, par des règles sur ce PC : les indices et les exposants restent dans leur phrase (`T_LLM`, `K^xy`) ; une formule centrée tient sur une ligne (`∑_{i=1}^{n}`, une fraction en `1/N`) ; un graphique ou un schéma dessiné dans le PDF devient un seul repère avec sa légende, `[Figure 2: ...]`, au lieu de ses étiquettes isolées et des valeurs de ses axes. Voir *Convertir des documents et des e-mails*.
+- Les notes de bas de page ne tombent plus au milieu d’une phrase, l’en-tête courant de chaque page est omis, chaque entrée sous Références est un élément de liste, les titres de tableau au-dessus d’un groupe de colonnes sont écrits au-dessus de chaque colonne et les auteurs de la première page sont un élément de liste chacun.
+- Les exports Word et .zip et la collecte des images d’une note ne lisent plus une image sur un autre ordinateur (un chemin réseau que la note nomme), ce qui faisait envoyer à Windows votre identification à cet ordinateur. Une image sur un lecteur réseau connecté est toujours lue.
+
 ## Version 2.13 : plus sûr avec les notes et les fichiers des autres
 
 - Les **images d’Internet** d’une note attendent votre décision : une barre au-dessus de la note propose **Charger les images** (cette note) ou **Toujours charger**, car les charger indique à leur site que la note a été ouverte. *Paramètres* > **Images d’Internet** : Demander (par défaut), Toujours charger ou Ne jamais charger. Voir *Premiers pas avec Caret*.
