@@ -66,13 +66,14 @@ A calm, native Markdown editor
 Caret is free and open source (MIT) and builds on Typedown, MarkText's Muya editor and Microsoft's Open XML SDK.
 
 ## What's new in this version (≤ 1,500)
-Caret 2.13: safer with notes and files from others
-• Pictures from the internet in a note are not loaded until you say so: loading them would tell the sender when you opened it. Settings > Pictures from the internet: Ask, Always load or Never load.
-• A note or an XML file can no longer make Windows connect to another computer, and a button in a note's HTML can no longer send the editor to a website.
-• Links in a note no longer open old Office files that can carry macros (.doc, .xls, .ppt).
-• Fixed: a note with a picture in its HTML could open blank.
-• Add comment with the review marks hidden waits for the editor (up to two seconds), so a slow PC keeps your selection.
-• Nothing leaves your PC. No AI.
+Caret 2.14: scientific PDFs read better
+• Subscripts and superscripts stay in their sentence: T_LLM, K^xy, 10^6.
+• A display formula is one line: ∑_{i=1}^{n}, a fraction as 1/N.
+• A chart drawn in the PDF becomes one placeholder with its caption, [Figure 2: ...], instead of loose labels and fake tables.
+• Footnotes no longer cut a sentence in two, the running header of each page is left out, and each reference is a list item.
+• Table headings over a group of columns are written over each column; the authors of a paper are one list item each.
+• The Word and .zip exports and collecting a note's pictures no longer read a picture on another computer.
+• Nothing leaves your PC. No AI: rules only.
 • Still here: invoices of Colombia, Mexico, Brazil, Peru and Chile, XML editing, track changes, speech marks, five languages.
 
 ## Product features (up to 20, each ≤ 200)

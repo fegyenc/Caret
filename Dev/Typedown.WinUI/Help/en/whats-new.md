@@ -2,6 +2,12 @@
 
 The main changes, newest first. Every feature has its own topic in this menu; this page only tells you where to look.
 
+## Version 2.14: scientific PDFs read better
+
+- Converting a scientific paper, or another PDF with formulas and charts, gives cleaner Markdown, by rules on this PC: subscripts and superscripts stay in their sentence (`T_LLM`, `K^xy`); a display formula is one line (`∑_{i=1}^{n}`, a fraction as `1/N`); a chart or a diagram drawn in the PDF becomes one placeholder with its caption, `[Figure 2: ...]`, instead of its loose labels and axis values. See *Convert documents and emails*.
+- Footnotes no longer land in the middle of a sentence, the running header at the top of each page is left out, each entry under References is a list item, table headings over a group of columns are written over each column, and the authors on the first page are one list item each.
+- The Word and .zip exports and collecting a note's pictures no longer read a picture on another computer (a network path a note names), which made Windows send that computer your sign-in. A picture on a mapped drive is still read.
+
 ## Version 2.13: safer with notes and files from others
 
 - **Pictures from the internet** in a note wait until you say so: a bar over the note offers **Load pictures** (this note) or **Always load**, because loading them tells their website that the note was opened. *Settings* > **Pictures from the internet**: Ask (the default), Always load or Never load. See *Getting started with Caret*.
