@@ -231,6 +231,29 @@ namespace Caret.ConverterTests
                 Row(M(Word("r∈R.", 120, 132, 7, 92))),
             });
             Assert.Contains("sup_{r∈R.} y", Assert.Single(lines).Text);
+
+            // but a sup in a line of prose beside the formula (too many words to be a part of it) takes no limit: the line under it stays
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(new[] { Word("sup", 120, 132, 10, 100) }.Concat(Enumerable.Range(0, 8).Select(k => Word("word", 150 + k * 18, 166 + k * 18, 10, 100))).ToArray()),
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 90, 96, 10, 100), M(Word("y", 140, 146, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(M(Word("r∈R.", 120, 132, 7, 92))),
+            });
+            Assert.Equal(3, lines.Count);
+            Assert.Equal("r∈R.", lines[2].Text);
+        }
+
+        [Fact]
+        public void A_word_whose_exponent_was_put_together_before_goes_on_with_it_around_a_stacked_index()
+        {
+            // "p^x" made by Box from its letters, the exponent at 104.7; an index s stacked under it, then y at the exponent's height
+            var p = M(Word("p^x", 117, 125, 9, 100));
+            p.Scripts = new Scripts { Base = "p", Exponent = new ScriptRun { Raw = "x", Baseline = 104.7, Text = "^x" }, LastDir = 1 };
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("a", 100, 106, 9, 100), p, M(Word("s", 122, 124.6, 6.6, 98.2)), M(Word("y", 125.1, 127.7, 6.6, 104.7)), Word("=", 133, 138, 9, 100),
+            });
+            Assert.Equal(new[] { "a", "p_s^xy", "=" }, words.Select(w => w.Text));
         }
 
         [Fact]

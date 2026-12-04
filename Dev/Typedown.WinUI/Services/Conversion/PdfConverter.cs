@@ -53,6 +53,9 @@ namespace Typedown.WinUI.Services.Conversion
             public bool LeadingMark;
             public double Center => (Top + Bottom) / 2;
             public double Height => Math.Max(Top - Bottom, 0.1);
+            // Its index and exponent as they were put together (Box, AttachScripts), so that a later pass can go on with them; trusted
+            // only while the text is still theirs (MergeTouching adds a comma to it, say).
+            public Scripts Scripts;
         }
 
         internal sealed class Line
@@ -727,13 +730,13 @@ namespace Typedown.WinUI.Services.Conversion
             var math = own.Any(IsMathLetter);
             var size = Median(own.Select(l => l.PointSize));
             if (size <= 0) size = 10;
-            var runs = new List<(int Script, string Text)>();
+            var runs = new List<(int Script, string Text, double Baseline)>();
             foreach (var letter in letters)
             {
                 var offset = letter.StartBaseLine.Y - baseline;
                 var script = largest > 0 && letter.PointSize < largest * 0.85 && Math.Abs(offset) > largest * 0.12 && Math.Abs(offset) < largest * 0.6 ? Math.Sign(offset) : 0;
-                if (runs.Count > 0 && runs[^1].Script == script) runs[^1] = (script, runs[^1].Text + letter.Value);
-                else runs.Add((script, letter.Value));
+                if (runs.Count > 0 && runs[^1].Script == script) runs[^1] = (script, runs[^1].Text + letter.Value, letter.StartBaseLine.Y);
+                else runs.Add((script, letter.Value, letter.StartBaseLine.Y));
             }
             var text = new StringBuilder();
             // A raised footnote mark touching the first word of its note ("1" then "This"): kept apart ("1 This") and remembered, so
@@ -746,9 +749,11 @@ namespace Typedown.WinUI.Services.Conversion
             // Some fonts (maths italics, a decimal point) report a glyph with no height: size it from the type size, on the
             // baseline, so it overlaps the line it stands in.
             if (top - bottom < size * 0.3) top = bottom + size * 0.72;
+            var wordText = StripSignVariants(MathLetters(Unligature(text.ToString().Trim())));
             return new WordBox
             {
-                Text = StripSignVariants(MathLetters(Unligature(text.ToString().Trim()))),
+                Text = wordText,
+                Scripts = BoxScripts(runs, math, wordText),
                 Left = letters.Min(l => l.GlyphRectangle.Left),
                 Right = letters.Max(l => l.GlyphRectangle.Right),
                 Top = top,
@@ -761,6 +766,25 @@ namespace Typedown.WinUI.Services.Conversion
                 Mono = letters.Count(l => IsMonoFont(l.FontName)) * 2 > letters.Count,
                 Advance = Median(letters.Select(l => l.EndBaseLine.X - l.StartBaseLine.X)),
             };
+        }
+
+        // The scripts of a word whose letters are its own then an index, an exponent or both (p^x, F_s^y), kept for AttachScripts, which
+        // may find more pieces of them set as words of their own; null for anything else, or when the parts do not make the word's text.
+        private static Scripts BoxScripts(List<(int Script, string Text, double Baseline)> runs, bool math, string wordText)
+        {
+            if (runs.Count is < 2 or > 3 || runs[0].Script != 0 || runs.Skip(1).Any(r => r.Script == 0) || (runs.Count == 3 && runs[1].Script == runs[2].Script))
+                return null;
+            static string Clean(string s) => StripSignVariants(MathLetters(Unligature(s)));
+            var scripts = new Scripts { Base = Clean(runs[0].Text), IndexFirst = runs[1].Script < 0, LastDir = runs[^1].Script };
+            var before = runs[0].Text;
+            for (var i = 1; i < runs.Count; i++)
+            {
+                var run = new ScriptRun { Raw = Clean(runs[i].Text), Baseline = runs[i].Baseline };
+                run.Text = ScriptText(runs[i].Script, run.Raw, math, i < runs.Count - 1, before);
+                before += run.Text;
+                scripts.SetRun(runs[i].Script, run);
+            }
+            return scripts.Text == wordText ? scripts : null;
         }
 
         // An index (script -1) or an exponent (+1) as linear text: "_s", "^xy", in braces when more of the word follows ("x_{ij}k").
@@ -1057,8 +1081,10 @@ namespace Typedown.WinUI.Services.Conversion
             var baseline = Median(own.Select(w => w.Baseline));
             var result = new List<WordBox>();
             // what was attached to a word: pieces of one script set as separate words ("x" and "y" raised after "K") are one script, and
-            // the index and the exponent are kept apart, so that a piece of one between pieces of the other leaves it whole (sim_s^xy)
-            var attached = new Dictionary<WordBox, Scripts>();
+            // the index and the exponent are kept apart, so that a piece of one between pieces of the other leaves it whole (sim_s^xy);
+            // they are kept on the word (WordBox.Scripts), so that a later pass, or what Box put together, goes on with them
+            var attached = new HashSet<WordBox>(); // (the words this pass attached to)
+            static Scripts Kept(WordBox w) => w.Scripts != null && w.Scripts.Text == w.Text ? w.Scripts : null;
             for (var i = 0; i < sorted.Count; i++)
             {
                 var word = sorted[i];
@@ -1069,7 +1095,7 @@ namespace Typedown.WinUI.Services.Conversion
                 // the word it follows: two small words side by side in a table heading are words)
                 // (a script goes on only with short pieces, "x" then "y"; small words after a script are a phrase in small type, words of
                 // their own)
-                var prior = last != null && attached.TryGetValue(last, out var p) ? p : null;
+                var prior = last != null && attached.Contains(last) ? Kept(last) : null;
                 if (prior != null && prior.LastDir == Math.Sign(offset) && (word.Text.Length > 3 || (prior.Run(prior.LastDir)?.Raw?.Length ?? 0) > 3)) { result.Add(word); continue; }
                 // (an index set under the exponent the word already has, or an exponent over its index, starts left of where that script
                 // ends: it is stacked on the same word, sim with xy over s; read from the word's text, so that it also holds when the
@@ -1085,18 +1111,20 @@ namespace Typedown.WinUI.Services.Conversion
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
                     var more = next != null && next.Left - word.Right < lineSize * 0.05;
                     var dir = Math.Sign(offset);
-                    if (!attached.TryGetValue(last, out var scripts))
+                    var scripts = Kept(last);
+                    if (scripts == null)
                     {
                         scripts = new Scripts { Base = last.Text };
-                        // (an exponent attached by an earlier pass, the index now stacked under it: the exponent stays as written)
+                        // (an exponent written into the text with nothing kept of it, the index now stacked under it: it stays as written)
                         var earlier = (dir < 0 ? TrailingExponent : TrailingIndex).Match(last.Text);
                         if (stacked && earlier.Success)
                         {
                             scripts.Base = last.Text[..earlier.Index];
                             scripts.SetRun(-dir, new ScriptRun { Text = earlier.Value });
                         }
-                        attached[last] = scripts;
+                        last.Scripts = scripts;
                     }
+                    attached.Add(last);
                     var run = scripts.Run(dir);
                     if (run != null && (run.Raw == null || Math.Abs(run.Baseline - word.Baseline) >= lineSize * 0.1))
                     {
@@ -1132,14 +1160,14 @@ namespace Typedown.WinUI.Services.Conversion
 
         // The scripts attached to a word: its text without them, its index and its exponent (each the pieces it was made of, the height
         // of its last piece and how it is written), which comes first, and the side a piece was attached to last.
-        private sealed class ScriptRun
+        internal sealed class ScriptRun
         {
             public string Raw; // null: written by an earlier pass, kept as it is
             public double Baseline;
             public string Text;
         }
 
-        private sealed class Scripts
+        internal sealed class Scripts
         {
             public string Base;
             public ScriptRun Index, Exponent;
@@ -1206,12 +1234,7 @@ namespace Typedown.WinUI.Services.Conversion
                 var body = mainWords.Where(w => !EquationNumber.IsMatch(w.Text)).ToList();
                 if (body.Count == 0) continue;
                 var (left, right) = (body.Min(w => w.Left) - size * 2, body.Max(w => w.Right) + size * 2);
-                // (with those of the lines around it that stand on its line, a sup the line did not take, which joins it below: a limit
-                // that ends in a full stop is told from prose by the operator over it)
-                var operators = mainWords.Where(IsBigOperator)
-                    .Concat(lines.Skip(Math.Max(0, i - 2)).Take(i < 2 ? i + 3 : 5).Where(n => n != main && n.TableMarkdown == null).SelectMany(n => n.Words)
-                        .Where(w => IsBigOperator(w) && Math.Abs(w.Baseline - baseline) <= size * 0.25 && w.Left >= left && w.Right <= right))
-                    .ToList();
+                var operators = mainWords.Where(IsBigOperator).ToList();
                 // (a part line is maths letters, signs and small type, or a few very short tokens: "N", "i=1"; prose has longer words)
                 bool IsPart(Line n) =>
                     n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
@@ -1223,9 +1246,23 @@ namespace Typedown.WinUI.Services.Conversion
                         && operators.Any(op => (w.Left + w.Right) / 2 >= op.Left - 2 && (w.Left + w.Right) / 2 <= op.Right + 2)))
                     && (n.Words.Count(w => w.IsMath || !w.Text.Any(char.IsLetter) || w.Size < size * 0.85) * 2 >= n.Words.Count
                         || (n.Words.Count <= 3 && n.Words.All(w => w.Text.Length <= 4)));
-                var parts = new List<Line>();
-                for (var j = i - 1; j >= 0 && j >= i - 2 && IsPart(lines[j]); j--) parts.Add(lines[j]);
-                for (var j = i + 1; j < lines.Count && j <= i + 2 && IsPart(lines[j]); j++) parts.Add(lines[j]);
+                List<Line> Parts()
+                {
+                    var found = new List<Line>();
+                    for (var j = i - 1; j >= 0 && j >= i - 2 && IsPart(lines[j]); j--) found.Add(lines[j]);
+                    for (var j = i + 1; j < lines.Count && j <= i + 2 && IsPart(lines[j]); j++) found.Add(lines[j]);
+                    return found;
+                }
+                var parts = Parts();
+                // (a part on the formula's own line brings its operator into it, a sup the line did not take, which joins it below: a limit
+                // that ends in a full stop, told from prose by the operator over it, is then looked for again; an operator of a line that
+                // is no part never joins, so it never takes a limit)
+                var joining = parts.SelectMany(p => p.Words).Where(w => IsBigOperator(w) && Math.Abs(w.Baseline - baseline) <= size * 0.25).ToList();
+                if (joining.Count > 0)
+                {
+                    operators.AddRange(joining);
+                    parts = Parts();
+                }
                 if (parts.Count == 0) continue;
 
                 // The index or exponent of a letter in a numerator or a denominator, set between the fraction's lines, was taken by the
