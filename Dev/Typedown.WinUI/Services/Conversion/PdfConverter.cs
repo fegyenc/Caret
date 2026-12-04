@@ -1056,8 +1056,9 @@ namespace Typedown.WinUI.Services.Conversion
             if (own.Count == 0) return sorted;
             var baseline = Median(own.Select(w => w.Baseline));
             var result = new List<WordBox>();
-            // what was attached to a word last: pieces of one script set as separate words ("x" and "y" raised after "K") are one script
-            var attached = new Dictionary<WordBox, (string BaseText, int Dir, string Script, double Baseline)>();
+            // what was attached to a word: pieces of one script set as separate words ("x" and "y" raised after "K") are one script, and
+            // the index and the exponent are kept apart, so that a piece of one between pieces of the other leaves it whole (sim_s^xy)
+            var attached = new Dictionary<WordBox, Scripts>();
             for (var i = 0; i < sorted.Count; i++)
             {
                 var word = sorted[i];
@@ -1068,8 +1069,8 @@ namespace Typedown.WinUI.Services.Conversion
                 // the word it follows: two small words side by side in a table heading are words)
                 // (a script goes on only with short pieces, "x" then "y"; small words after a script are a phrase in small type, words of
                 // their own)
-                var goesOn = last != null && attached.TryGetValue(last, out var prior) && prior.Dir == Math.Sign(offset);
-                if (goesOn && (word.Text.Length > 3 || attached[last].Script.Length > 3)) { result.Add(word); continue; }
+                var prior = last != null && attached.TryGetValue(last, out var p) ? p : null;
+                if (prior != null && prior.LastDir == Math.Sign(offset) && (word.Text.Length > 3 || (prior.Run(prior.LastDir)?.Raw?.Length ?? 0) > 3)) { result.Add(word); continue; }
                 // (an index set under the exponent the word already has, or an exponent over its index, starts left of where that script
                 // ends: it is stacked on the same word, sim with xy over s; read from the word's text, so that it also holds when the
                 // script was attached by an earlier pass)
@@ -1084,16 +1085,42 @@ namespace Typedown.WinUI.Services.Conversion
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
                     var more = next != null && next.Left - word.Right < lineSize * 0.05;
                     var dir = Math.Sign(offset);
-                    var (baseText, script) = attached.TryGetValue(last, out var a) && a.Dir == dir && Math.Abs(a.Baseline - word.Baseline) < lineSize * 0.1
-                        ? (a.BaseText, a.Script + word.Text) // the same raised (or lowered) run goes on: K^xy, not K^x^y
-                        : (last.Text, word.Text);
-                    var scriptText = ScriptText(dir, script, math, more, baseText);
-                    // (an index stacked under an exponent is written first, as it is read: sim_s^xy, not sim^xy_s)
-                    var exponent = dir < 0 && word.Left < last.Right && scriptText.StartsWith('_') ? TrailingExponent.Match(baseText) : Match.Empty;
-                    last.Text = exponent.Success
-                        ? baseText[..exponent.Index] + scriptText + exponent.Value
-                        : baseText + scriptText;
-                    attached[last] = (baseText, dir, script, word.Baseline);
+                    if (!attached.TryGetValue(last, out var scripts))
+                    {
+                        scripts = new Scripts { Base = last.Text };
+                        // (an exponent attached by an earlier pass, the index now stacked under it: the exponent stays as written)
+                        var earlier = (dir < 0 ? TrailingExponent : TrailingIndex).Match(last.Text);
+                        if (stacked && earlier.Success)
+                        {
+                            scripts.Base = last.Text[..earlier.Index];
+                            scripts.SetRun(-dir, new ScriptRun { Text = earlier.Value });
+                        }
+                        attached[last] = scripts;
+                    }
+                    var run = scripts.Run(dir);
+                    if (run != null && (run.Raw == null || Math.Abs(run.Baseline - word.Baseline) >= lineSize * 0.1))
+                    {
+                        // a script set at another height than the run of its side: a script of the whole, K^x^y
+                        scripts.Base = scripts.Text;
+                        scripts.SetRun(1, null);
+                        scripts.SetRun(-1, null);
+                        scripts.IndexFirst = false;
+                        run = null;
+                    }
+                    if (run == null)
+                    {
+                        run = new ScriptRun { Raw = "" };
+                        scripts.SetRun(dir, run);
+                        // (an index is written first when it comes first, or stacked under the exponent, as it is read: sim_s^xy; one that
+                        // follows the exponent stays after it)
+                        if (dir < 0) scripts.IndexFirst = scripts.Run(1) == null || word.Left < last.Right;
+                        else if (scripts.Index != null) scripts.IndexFirst = true;
+                    }
+                    run.Raw += word.Text; // the same raised (or lowered) run goes on: K^xy, not K^x^y
+                    run.Baseline = word.Baseline;
+                    run.Text = ScriptText(dir, run.Raw, math, more, scripts.Base);
+                    scripts.LastDir = dir;
+                    last.Text = scripts.Text;
                     last.Right = Math.Max(last.Right, word.Right);
                     last.IsMath = math;
                     continue;
@@ -1101,6 +1128,26 @@ namespace Typedown.WinUI.Services.Conversion
                 result.Add(word);
             }
             return result;
+        }
+
+        // The scripts attached to a word: its text without them, its index and its exponent (each the pieces it was made of, the height
+        // of its last piece and how it is written), which comes first, and the side a piece was attached to last.
+        private sealed class ScriptRun
+        {
+            public string Raw; // null: written by an earlier pass, kept as it is
+            public double Baseline;
+            public string Text;
+        }
+
+        private sealed class Scripts
+        {
+            public string Base;
+            public ScriptRun Index, Exponent;
+            public bool IndexFirst;
+            public int LastDir;
+            public ScriptRun Run(int dir) => dir < 0 ? Index : Exponent;
+            public void SetRun(int dir, ScriptRun run) { if (dir < 0) Index = run; else Exponent = run; }
+            public string Text => Base + (IndexFirst ? Index?.Text + Exponent?.Text : Exponent?.Text + Index?.Text);
         }
 
         // The exponent, or the index, at the end of a word with scripts: "^xy" in "sim^xy", "^{2}" in "w^{2}", "_s" in "p_s".

@@ -165,6 +165,36 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void An_exponent_in_pieces_around_a_stacked_index_stays_one_exponent()
+        {
+            // the pieces extracted one by one: raised x, lowered s under it, raised y; the exponent stays one run around the index
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 576.5), M(Word("sim", 117, 129.6, 9, 576.5)), M(Word("x", 129.5, 133, 6.6, 581.2)), M(Word("s", 130, 132.6, 6.6, 574.7)),
+                M(Word("y", 133.1, 135.7, 6.6, 581.2)), Word("=", 141, 146, 9, 576.5),
+            });
+            Assert.Equal(new[] { "KS", "sim_s^xy", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void A_stacked_index_that_goes_on_past_the_exponent_stays_one_index_before_it()
+        {
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 576.5), M(Word("sim", 117, 129.6, 9, 576.5)), M(Word("x", 129.5, 133, 6.6, 581.2)), M(Word("s", 130, 132.6, 6.6, 574.7)),
+                M(Word("t", 133.1, 135.7, 6.6, 574.7)), Word("=", 141, 146, 9, 576.5),
+            });
+            Assert.Equal(new[] { "KS", "sim_st^x", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void An_exponent_stacked_over_an_index_written_by_an_earlier_pass_goes_after_it()
+        {
+            var words = PdfConverter.AttachScripts(new List<WordBox> { Word("a", 100, 106, 9, 576.5), M(Word("p_s", 117, 126, 9, 576.5)), M(Word("x", 121.5, 124.5, 6.6, 581.2)) });
+            Assert.Equal(new[] { "a", "p_s^x" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
         public void A_sup_on_a_line_of_its_own_beside_its_formula_gets_its_limit_and_keeps_the_pieces_it_does_not_own()
         {
             // text of the other column at the same height left "sup" and an index of "F" out of the formula's line, on a line of their own
