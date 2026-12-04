@@ -153,6 +153,137 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void An_index_stacked_under_an_exponent_is_the_same_word_s_and_written_first()
+        {
+            // "sim" with "xy" raised and "s" lowered under it: the index starts where the exponent starts, left of where it ends
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 576.5), M(Word("sim", 117, 129.6, 9, 576.5)), M(Word("xy", 129.5, 137.3, 6.6, 581.2)), M(Word("s", 129.5, 132.1, 6.6, 574.7)),
+                Word("=", 141, 146, 9, 576.5),
+            });
+            Assert.Equal(new[] { "KS", "sim_s^{xy}", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void An_exponent_in_pieces_around_a_stacked_index_stays_one_exponent()
+        {
+            // the pieces extracted one by one: raised x, lowered s under it, raised y; the exponent stays one run around the index
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 576.5), M(Word("sim", 117, 129.6, 9, 576.5)), M(Word("x", 129.5, 133, 6.6, 581.2)), M(Word("s", 130, 132.6, 6.6, 574.7)),
+                M(Word("y", 133.1, 135.7, 6.6, 581.2)), Word("=", 141, 146, 9, 576.5),
+            });
+            Assert.Equal(new[] { "KS", "sim_s^xy", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void A_stacked_index_that_goes_on_past_the_exponent_stays_one_index_before_it()
+        {
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 576.5), M(Word("sim", 117, 129.6, 9, 576.5)), M(Word("x", 129.5, 133, 6.6, 581.2)), M(Word("s", 130, 132.6, 6.6, 574.7)),
+                M(Word("t", 133.1, 135.7, 6.6, 574.7)), Word("=", 141, 146, 9, 576.5),
+            });
+            Assert.Equal(new[] { "KS", "sim_st^x", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void An_exponent_goes_on_behind_an_index_that_grew_wider_than_it()
+        {
+            // x raised, s stacked under it, "tu" going on with the index past the x, then y at the exponent's height under "tu"'s span
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 100), M(Word("sim", 117, 129.6, 9, 100)), M(Word("x", 129.5, 133, 6.6, 104.7)), M(Word("s", 130, 132.6, 6.6, 98.2)),
+                M(Word("tu", 133.1, 138.3, 6.6, 98.2)), M(Word("y", 133.2, 135.8, 6.6, 104.7)), Word("=", 141, 146, 9, 100),
+            });
+            Assert.Equal(new[] { "KS", "sim_{stu}^xy", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void An_exponent_stacked_over_an_index_written_by_an_earlier_pass_goes_after_it()
+        {
+            var words = PdfConverter.AttachScripts(new List<WordBox> { Word("a", 100, 106, 9, 576.5), M(Word("p_s", 117, 126, 9, 576.5)), M(Word("x", 121.5, 124.5, 6.6, 581.2)) });
+            Assert.Equal(new[] { "a", "p_s^x" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void A_sup_on_a_line_of_its_own_beside_its_formula_gets_its_limit_and_keeps_the_pieces_it_does_not_own()
+        {
+            // text of the other column at the same height left "sup" and an index of "F" out of the formula's line, on a line of their own
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(Word("KS", 100, 114, 9, 576.5), Word("=", 141, 146, 9, 576.5), Word("1", 149, 152, 9, 576.5), Word("−", 155, 160, 9, 576.5),
+                    M(Word("|F^x", 186, 196, 9, 576.5)), Word("(r)|.", 198, 214, 9, 576.5), Word("(3)", 285, 294, 9, 576.5)),
+                Row(Word("sup", 167, 179, 9, 576.5), M(Word("s", 191.8, 194.4, 6.6, 574.2))),
+                Row(M(Word("r=1,...,5", 162, 183.3, 6.6, 568.8))),
+            });
+            var formula = Assert.Single(lines).Text;
+            Assert.Contains("sup_{r=1,...,5} |F_s^x", formula);
+
+            // a limit and a fraction's parts on such a line stay a limit and a fraction: "w,b" under "min", 2 over 2
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(Word("=", 213.8, 219.4, 10.9, 502.5), Word("min", 240.2, 258.1, 10.9, 502.5), Word("−", 295.4, 301, 10.9, 502.5),
+                    M(Word("b1", 348.8, 359.3, 10.9, 502.5)), Word("(1)", 519.8, 532.7, 10.9, 502.5)),
+                Row(Word("arg", 223.1, 237.9, 10.9, 502.5), M(Word("w,b", 242.9, 255.3, 7.3, 495.3)), M(Word("y", 264.8, 270, 10.9, 502.5)),
+                    Word("2", 365.3, 369, 8, 508.7), Word("2", 365.3, 369, 8, 498.3)),
+            });
+            formula = Assert.Single(lines).Text;
+            Assert.Contains("arg min_{w,b} y", formula);
+            Assert.Contains("b1 2/2", formula);
+        }
+
+        [Fact]
+        public void A_limit_that_ends_in_a_full_stop_under_a_sup_on_a_line_of_its_own_is_the_sup_s()
+        {
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 90, 96, 10, 100), M(Word("y", 140, 146, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(Word("sup", 120, 132, 10, 100)),
+                Row(M(Word("r∈R.", 120, 132, 7, 92))),
+            });
+            Assert.Contains("sup_{r∈R.} y", Assert.Single(lines).Text);
+
+            // but a sup in a line of prose beside the formula (too many words to be a part of it) takes no limit: the line under it stays
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(new[] { Word("sup", 120, 132, 10, 100) }.Concat(Enumerable.Range(0, 8).Select(k => Word("word", 150 + k * 18, 166 + k * 18, 10, 100))).ToArray()),
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 90, 96, 10, 100), M(Word("y", 140, 146, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(M(Word("r∈R.", 120, 132, 7, 92))),
+            });
+            Assert.Equal(3, lines.Count);
+            Assert.Equal("r∈R.", lines[2].Text);
+        }
+
+        [Fact]
+        public void A_word_whose_exponent_was_put_together_before_goes_on_with_it_around_a_stacked_index()
+        {
+            // "p^x" made by Box from its letters, the exponent at 104.7; an index s stacked under it, then y at the exponent's height
+            var p = M(Word("p^x", 117, 125, 9, 100));
+            p.Scripts = new Scripts { Base = "p", Exponent = new ScriptRun { Raw = "x", Baseline = 104.7, Text = "^x" }, LastDir = 1 };
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("a", 100, 106, 9, 100), p, M(Word("s", 122, 124.6, 6.6, 98.2)), M(Word("y", 125.1, 127.7, 6.6, 104.7)), Word("=", 133, 138, 9, 100),
+            });
+            Assert.Equal(new[] { "a", "p_s^xy", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void The_indexes_and_exponents_between_a_fraction_s_lines_go_back_to_its_letters()
+        {
+            // the index s of each p in the numerator and the exponent y of the second p under the bar sit between the lines, near
+            // enough to the formula's own line that it took them
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("p^x", 172.7, 181.6, 9, 420.7)), Word("·", 185.4, 186.4, 9, 420.7), M(Word("p^y", 189, 198.6, 9, 420.7))),
+                Row(M(Word("C_s^xy", 144.9, 158.6, 9, 414.4)), Word("=", 162.5, 167.1, 9, 414.4), M(Word("s", 178.1, 180.7, 6.6, 418.5)),
+                    M(Word("y", 194.3, 197.9, 6.6, 412.1)), M(Word("s", 194.5, 197.1, 6.6, 419)), Word("(4)", 285.5, 294.2, 9, 414.4)),
+                Row(M(Word("|p_s^x", 171.9, 182.3, 9, 407.4)), M(Word("||p_s", 184.4, 196.4, 9, 407.4)), Word("|", 199.7, 200.2, 9, 407.4)),
+            });
+            Assert.Equal("C_s^xy = (p_s^x · p_s^y)/(|p_s^x ||p_s^y |) (4)", Assert.Single(lines).Text);
+        }
+
+        [Fact]
         public void Each_part_under_two_fractions_side_by_side_goes_with_the_part_above_it()
         {
             // the second denominator reaches a little under the first numerator: it still belongs to the second
