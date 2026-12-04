@@ -1070,9 +1070,15 @@ namespace Typedown.WinUI.Services.Conversion
                 // their own)
                 var goesOn = last != null && attached.TryGetValue(last, out var prior) && prior.Dir == Math.Sign(offset);
                 if (goesOn && (word.Text.Length > 3 || attached[last].Script.Length > 3)) { result.Add(word); continue; }
+                // (an index set under the exponent the word already has, or an exponent over its index, starts left of where that script
+                // ends: it is stacked on the same word, sim with xy over s; read from the word's text, so that it also holds when the
+                // script was attached by an earlier pass)
+                var stacked = last != null && gap <= -lineSize * 0.3 && word.Left >= last.Left && word.Right <= last.Right + lineSize * 0.3
+                    && (offset < 0 ? TrailingExponent : TrailingIndex).IsMatch(last.Text);
                 // (and raised or lowered from the word it follows too, by its own size: small letters on that word's baseline are not its script)
                 if (last != null && word.Text.Length > 0 && last.Text.Length > 0 && word.Size < lineSize * 0.85 && word.Size < last.Size * 0.85 && Math.Abs(offset) > lineSize * 0.12
-                    && Math.Abs(offset) < lineSize * 0.6 && Math.Sign(word.Baseline - last.Baseline) == Math.Sign(offset) && Math.Abs(word.Baseline - last.Baseline) > last.Size * 0.12 && gap < lineSize * 0.3 && gap > -lineSize * 0.3 && last.Uri == word.Uri)
+                    && Math.Abs(offset) < lineSize * 0.6 && Math.Sign(word.Baseline - last.Baseline) == Math.Sign(offset) && Math.Abs(word.Baseline - last.Baseline) > last.Size * 0.12
+                    && ((gap < lineSize * 0.3 && gap > -lineSize * 0.3) || stacked) && last.Uri == word.Uri)
                 {
                     var math = last.IsMath; // (by the word it follows, not by the raised sign)
                     var next = i + 1 < sorted.Count ? sorted[i + 1] : null;
@@ -1081,7 +1087,12 @@ namespace Typedown.WinUI.Services.Conversion
                     var (baseText, script) = attached.TryGetValue(last, out var a) && a.Dir == dir && Math.Abs(a.Baseline - word.Baseline) < lineSize * 0.1
                         ? (a.BaseText, a.Script + word.Text) // the same raised (or lowered) run goes on: K^xy, not K^x^y
                         : (last.Text, word.Text);
-                    last.Text = baseText + ScriptText(dir, script, math, more, baseText);
+                    var scriptText = ScriptText(dir, script, math, more, baseText);
+                    // (an index stacked under an exponent is written first, as it is read: sim_s^xy, not sim^xy_s)
+                    var exponent = dir < 0 && word.Left < last.Right && scriptText.StartsWith('_') ? TrailingExponent.Match(baseText) : Match.Empty;
+                    last.Text = exponent.Success
+                        ? baseText[..exponent.Index] + scriptText + exponent.Value
+                        : baseText + scriptText;
                     attached[last] = (baseText, dir, script, word.Baseline);
                     last.Right = Math.Max(last.Right, word.Right);
                     last.IsMath = math;
@@ -1091,6 +1102,10 @@ namespace Typedown.WinUI.Services.Conversion
             }
             return result;
         }
+
+        // The exponent, or the index, at the end of a word with scripts: "^xy" in "sim^xy", "^{2}" in "w^{2}", "_s" in "p_s".
+        private static readonly Regex TrailingExponent = new(@"\^(\{[^{}]*\}|[^\s{}^_]+)$", RegexOptions.Compiled);
+        private static readonly Regex TrailingIndex = new(@"_(\{[^{}]*\}|[^\s{}^_]+)$", RegexOptions.Compiled);
 
         // --- Display formulas ---
 
@@ -1161,11 +1176,42 @@ namespace Typedown.WinUI.Services.Conversion
                 for (var j = i + 1; j < lines.Count && j <= i + 2 && IsPart(lines[j]); j++) parts.Add(lines[j]);
                 if (parts.Count == 0) continue;
 
-                var loose = parts.SelectMany(p => p.Words).Where(w => w.Text.Length > 0).ToList();
+                // The index or exponent of a letter in a numerator or a denominator, set between the fraction's lines, was taken by the
+                // formula's line (the index s of p^x over the bar): it goes back to the part whose word it stands over, on its side of the
+                // line, and is attached there, p_s^x.
+                var changed = new HashSet<Line>();
+                foreach (var w in mainWords.Where(w => w.Size < letterSize * 0.85 && !IsBigSign(w) && Math.Abs(w.Baseline - baseline) > size * 0.12).ToList())
+                {
+                    var centre = (w.Left + w.Right) / 2;
+                    var part = parts.Where(p => Math.Abs(LineBaseline(p) - baseline) > size * 0.25 && Math.Sign(LineBaseline(p) - baseline) == Math.Sign(w.Baseline - baseline)
+                            && p.Words.Any(pw => pw.Text.Length > 0 && centre >= pw.Left - 1 && centre <= pw.Right + 1))
+                        .OrderBy(p => Math.Abs(LineBaseline(p) - w.Baseline)).FirstOrDefault();
+                    if (part == null) continue;
+                    part.Words.Add(w);
+                    mainWords.Remove(w);
+                    changed.Add(part);
+                }
+                foreach (var part in changed) part.Words = AttachScripts(part.Words.OrderBy(w => w.Left).ToList());
+
                 // (a word of a part line that stands on the formula's own line, such as "=" beside a fraction, is on that line)
                 bool High(WordBox w) => w.Baseline > baseline + size * 0.25;
                 bool Low(WordBox w) => w.Baseline < baseline - size * 0.25;
                 var row = new List<WordBox>(mainWords);
+                // Pieces of the formula's own line that its line did not take (a "sup" beside text of the other column at the same height,
+                // with the indexes under it, made a part line of their own) join it before the limits and fractions are read, so a sup
+                // gets its limit below. The small pieces of such a part line close to the line join too when they are the index or
+                // exponent of a word (an index stacked under an exponent: sim_s^xy); the others stay limits and fraction parts.
+                var onLine = parts.SelectMany(p => p.Words).Where(w => w.Text.Length > 0 && !High(w) && !Low(w)).ToList();
+                var scripts = parts.Where(p => Math.Abs(LineBaseline(p) - baseline) <= size * 0.25).SelectMany(p => p.Words)
+                    .Where(w => w.Text.Length > 0 && (High(w) || Low(w)) && w.Size < letterSize * 0.85 && Math.Abs(w.Baseline - baseline) < size * 0.45).ToList();
+                if (onLine.Count + scripts.Count > 0)
+                {
+                    var joined = AttachScripts(row.Concat(onLine).Concat(scripts).OrderBy(w => w.Left).ToList());
+                    row = joined.Where(w => !scripts.Contains(w)).ToList(); // (a piece that attached to no word stays a part)
+                    var taken = onLine.Concat(scripts.Where(w => !joined.Contains(w))).ToHashSet();
+                    foreach (var part in parts) part.Words.RemoveAll(taken.Contains);
+                }
+                var loose = parts.SelectMany(p => p.Words).Where(w => w.Text.Length > 0).ToList();
                 // a big operator set on a line of its own (taller than the line) belongs to the formula's line
                 foreach (var op in loose.Where(IsBigSign).ToList()) { row.Add(op); loose.Remove(op); }
                 foreach (var op in row.Where(IsBigOperator).ToList())

@@ -153,6 +153,60 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void An_index_stacked_under_an_exponent_is_the_same_word_s_and_written_first()
+        {
+            // "sim" with "xy" raised and "s" lowered under it: the index starts where the exponent starts, left of where it ends
+            var words = PdfConverter.AttachScripts(new List<WordBox>
+            {
+                Word("KS", 100, 114, 9, 576.5), M(Word("sim", 117, 129.6, 9, 576.5)), M(Word("xy", 129.5, 137.3, 6.6, 581.2)), M(Word("s", 129.5, 132.1, 6.6, 574.7)),
+                Word("=", 141, 146, 9, 576.5),
+            });
+            Assert.Equal(new[] { "KS", "sim_s^{xy}", "=" }, words.Select(w => w.Text));
+        }
+
+        [Fact]
+        public void A_sup_on_a_line_of_its_own_beside_its_formula_gets_its_limit_and_keeps_the_pieces_it_does_not_own()
+        {
+            // text of the other column at the same height left "sup" and an index of "F" out of the formula's line, on a line of their own
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(Word("KS", 100, 114, 9, 576.5), Word("=", 141, 146, 9, 576.5), Word("1", 149, 152, 9, 576.5), Word("−", 155, 160, 9, 576.5),
+                    M(Word("|F^x", 186, 196, 9, 576.5)), Word("(r)|.", 198, 214, 9, 576.5), Word("(3)", 285, 294, 9, 576.5)),
+                Row(Word("sup", 167, 179, 9, 576.5), M(Word("s", 191.8, 194.4, 6.6, 574.2))),
+                Row(M(Word("r=1,...,5", 162, 183.3, 6.6, 568.8))),
+            });
+            var formula = Assert.Single(lines).Text;
+            Assert.Contains("sup_{r=1,...,5} |F_s^x", formula);
+
+            // a limit and a fraction's parts on such a line stay a limit and a fraction: "w,b" under "min", 2 over 2
+            lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(Word("=", 213.8, 219.4, 10.9, 502.5), Word("min", 240.2, 258.1, 10.9, 502.5), Word("−", 295.4, 301, 10.9, 502.5),
+                    M(Word("b1", 348.8, 359.3, 10.9, 502.5)), Word("(1)", 519.8, 532.7, 10.9, 502.5)),
+                Row(Word("arg", 223.1, 237.9, 10.9, 502.5), M(Word("w,b", 242.9, 255.3, 7.3, 495.3)), M(Word("y", 264.8, 270, 10.9, 502.5)),
+                    Word("2", 365.3, 369, 8, 508.7), Word("2", 365.3, 369, 8, 498.3)),
+            });
+            formula = Assert.Single(lines).Text;
+            Assert.Contains("arg min_{w,b} y", formula);
+            Assert.Contains("b1 2/2", formula);
+        }
+
+        [Fact]
+        public void The_indexes_and_exponents_between_a_fraction_s_lines_go_back_to_its_letters()
+        {
+            // the index s of each p in the numerator and the exponent y of the second p under the bar sit between the lines, near
+            // enough to the formula's own line that it took them
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("p^x", 172.7, 181.6, 9, 420.7)), Word("·", 185.4, 186.4, 9, 420.7), M(Word("p^y", 189, 198.6, 9, 420.7))),
+                Row(M(Word("C_s^xy", 144.9, 158.6, 9, 414.4)), Word("=", 162.5, 167.1, 9, 414.4), M(Word("s", 178.1, 180.7, 6.6, 418.5)),
+                    M(Word("y", 194.3, 197.9, 6.6, 412.1)), M(Word("s", 194.5, 197.1, 6.6, 419)), Word("(4)", 285.5, 294.2, 9, 414.4)),
+                Row(M(Word("|p_s^x", 171.9, 182.3, 9, 407.4)), M(Word("||p_s", 184.4, 196.4, 9, 407.4)), Word("|", 199.7, 200.2, 9, 407.4)),
+            });
+            Assert.Equal("C_s^xy = (p_s^x · p_s^y)/(|p_s^x ||p_s^y |) (4)", Assert.Single(lines).Text);
+        }
+
+        [Fact]
         public void Each_part_under_two_fractions_side_by_side_goes_with_the_part_above_it()
         {
             // the second denominator reaches a little under the first numerator: it still belongs to the second
