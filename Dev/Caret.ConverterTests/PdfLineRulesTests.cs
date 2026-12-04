@@ -222,6 +222,18 @@ namespace Caret.ConverterTests
         }
 
         [Fact]
+        public void A_limit_that_ends_in_a_full_stop_under_a_sup_on_a_line_of_its_own_is_the_sup_s()
+        {
+            var lines = PdfConverter.JoinEquations(new List<Line>
+            {
+                Row(M(Word("s", 80, 86, 10, 100)), Word("=", 90, 96, 10, 100), M(Word("y", 140, 146, 10, 100)), Word("(1)", 300, 312, 10, 100)),
+                Row(Word("sup", 120, 132, 10, 100)),
+                Row(M(Word("r∈R.", 120, 132, 7, 92))),
+            });
+            Assert.Contains("sup_{r∈R.} y", Assert.Single(lines).Text);
+        }
+
+        [Fact]
         public void The_indexes_and_exponents_between_a_fraction_s_lines_go_back_to_its_letters()
         {
             // the index s of each p in the numerator and the exponent y of the second p under the bar sit between the lines, near

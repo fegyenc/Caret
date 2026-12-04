@@ -1203,10 +1203,15 @@ namespace Typedown.WinUI.Services.Conversion
                 // (the size of the formula's letters, without a tall sum sign)
                 var letterSize = mainWords.Where(w => !IsBigSign(w)).Select(w => w.Size).DefaultIfEmpty(size).Max();
                 var baseline = LineBaseline(main);
-                var operators = mainWords.Where(IsBigOperator).ToList();
                 var body = mainWords.Where(w => !EquationNumber.IsMatch(w.Text)).ToList();
                 if (body.Count == 0) continue;
                 var (left, right) = (body.Min(w => w.Left) - size * 2, body.Max(w => w.Right) + size * 2);
+                // (with those of the lines around it that stand on its line, a sup the line did not take, which joins it below: a limit
+                // that ends in a full stop is told from prose by the operator over it)
+                var operators = mainWords.Where(IsBigOperator)
+                    .Concat(lines.Skip(Math.Max(0, i - 2)).Take(i < 2 ? i + 3 : 5).Where(n => n != main && n.TableMarkdown == null).SelectMany(n => n.Words)
+                        .Where(w => IsBigOperator(w) && Math.Abs(w.Baseline - baseline) <= size * 0.25 && w.Left >= left && w.Right <= right))
+                    .ToList();
                 // (a part line is maths letters, signs and small type, or a few very short tokens: "N", "i=1"; prose has longer words)
                 bool IsPart(Line n) =>
                     n.TableMarkdown == null && n.Words.Count is > 0 and <= 8 && Math.Abs(LineBaseline(n) - baseline) <= size * 1.6
